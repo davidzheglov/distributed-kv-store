@@ -1,6 +1,40 @@
 package app_kvServer;
 
-public class KVServer implements IKVServer {
+import java.io.*;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.apache.log4j.*;
+import shared.messages.KVMessage;
+
+/**
+ * TODO: update, delete logic in putKV() method
+ * TODO: log4j
+ * TODO: synchronization for multiple clients?
+ * TODO: stop the connection as the Server close?
+ * TODO: find better way to store Key-Value pairs
+ */
+public class KVServer extends Thread implements IKVServer {
+	private static Logger logger = Logger.getRootLogger();
+
+	private int port;
+	private int cacheSize;
+	private String strategy;
+	private ServerSocket serverSocket;
+	private boolean running;
+	private Path path = Paths.get("src\\app_kvServer\\KVDB.txt");
+	// may add a set of clientConnection to listen, close them when closing the server
+
+	private Cache cache;
 	/**
 	 * Start KV Server at given port
 	 * @param port given port for storage server to operate
@@ -13,58 +47,121 @@ public class KVServer implements IKVServer {
 	 */
 	public KVServer(int port, int cacheSize, String strategy) {
 		// TODO Auto-generated method stub
+		this.port = port;
+		this.cacheSize = cacheSize;
+		this.strategy = strategy;
+		cache = new Cache(cacheSize, strategy);
+		this.start();
 	}
 	
 	@Override
 	public int getPort(){
 		// TODO Auto-generated method stub
-		return -1;
+		return port;
 	}
 
 	@Override
     public String getHostname(){
 		// TODO Auto-generated method stub
-		return null;
+		return serverSocket.getInetAddress().getHostName();
 	}
 
 	@Override
     public CacheStrategy getCacheStrategy(){
 		// TODO Auto-generated method stub
-		return IKVServer.CacheStrategy.None;
+		return CacheStrategy.valueOf(strategy);
 	}
 
 	@Override
     public int getCacheSize(){
 		// TODO Auto-generated method stub
-		return -1;
+		return cacheSize;
 	}
 
 	@Override
-    public boolean inStorage(String key){
+    public boolean inStorage(String key) {
 		// TODO Auto-generated method stub
-		return false;
+        try {
+            BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset());
+			String line;
+			while((line = reader.readLine()) != null) {
+				String[] KVPair = line.split("\\s+");
+				if(key.equals(KVPair[0])) {
+					return true;
+				}
+			}
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        return false;
 	}
 
 	@Override
     public boolean inCache(String key){
 		// TODO Auto-generated method stub
-		return false;
+		return cache.get(key) != null;
 	}
 
 	@Override
     public String getKV(String key) throws Exception{
 		// TODO Auto-generated method stub
-		return "";
+		if(inCache(key)) {
+			return cache.get(key);
+		}
+		try {
+			BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset());
+			String line;
+			while((line = reader.readLine()) != null) {
+				String[] KVPair = line.split("\\s+");
+				if(key.equals(KVPair[0])) {
+					cache.put(KVPair[0], KVPair[1]);
+					return KVPair[1];
+				}
+			}
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
+		return null;
 	}
 
 	@Override
     public void putKV(String key, String value) throws Exception{
 		// TODO Auto-generated method stub
+		cache.put(key, value);
+		BufferedWriter writer;
+		if(!inStorage(key)) {
+			writer = Files.newBufferedWriter(path, Charset.defaultCharset(), StandardOpenOption.APPEND);
+			writer.write(key+" "+value);
+			writer.newLine();
+		}
+		else {
+			BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset());
+			ArrayList<String> lines = new ArrayList<>();
+			String line;
+			while((line = reader.readLine()) != null) {
+				if(line.contains(key)){
+					if(value.equals("null")){
+						continue;
+					}
+					else {
+						line = key+" "+value;
+					}
+				}
+				lines.add(line);
+			}
+			writer = Files.newBufferedWriter(path, Charset.defaultCharset());
+			for (int i = 0; i < lines.size(); i++) {
+				writer.write(lines.get(i));
+				writer.newLine();
+			}
+		}
+		writer.close();
 	}
 
 	@Override
     public void clearCache(){
 		// TODO Auto-generated method stub
+		cache.clearAll();
 	}
 
 	@Override
@@ -75,15 +172,56 @@ public class KVServer implements IKVServer {
 	@Override
     public void run(){
 		// TODO Auto-generated method stub
+        try {
+            serverSocket = new ServerSocket(port);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+		/*
+			Closing the server not handled yet, use while(true)
+		 */
+		running = true;
+		Socket clientSocket = null;
+        while(running) {
+			try {
+				// listening on any connection to port, stops the execution when not receiving
+				clientSocket = serverSocket.accept();
+				// open a thread, pass the received socket for clientConnection class to handle it
+				ClientConnection client = new ClientConnection(clientSocket, this);
+				new Thread(client).start();
+			} catch (IOException ioe) {
+				logger.error("Error! Connection could not be established!", ioe);
+			}
+        }
+		kill();
 	}
 
+	/*
+		Kill/Close, temporarily both handle as closing server
+	 */
 	@Override
     public void kill(){
 		// TODO Auto-generated method stub
+		try {
+			serverSocket.close();
+			running = false;
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
 	}
 
 	@Override
     public void close(){
 		// TODO Auto-generated method stub
+		try {
+			serverSocket.close();
+			running = false;
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
+    }
+
+	public static void main(String[] args) {
+		KVServer server = new KVServer(50000, 10, "FIFO");
 	}
 }
