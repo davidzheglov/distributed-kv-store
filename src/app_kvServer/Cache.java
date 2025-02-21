@@ -11,10 +11,10 @@ public class Cache {
 
     public Cache(int cacheSize, String strategy) {
         if (strategy.equals("LFU")) {
-            lfuCache = new LFUCache(10);
+            lfuCache = new LFUCache<String, String>(10);
         }
         else if(strategy.equals("LRU")) {
-            cache = new LinkedHashMap<>(cacheSize, 0.75f, true){
+            cache = new LinkedHashMap<String, String>(cacheSize, 0.75f, true){
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
                     return size() > cacheSize;
@@ -22,7 +22,7 @@ public class Cache {
             };
         }
         else {
-            cache = new LinkedHashMap<>(cacheSize, 0.75f, false){
+            cache = new LinkedHashMap<String, String>(cacheSize, 0.75f, false){
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
                     return size() > cacheSize;
@@ -81,8 +81,8 @@ class LFUCache<K, V>{
     public LFUCache(int capacity) {
         this.capacity = capacity;
         this.size = 0;
-        this.cache = new HashMap<>();
-        this.frequencyQueue = new PriorityQueue<>(Comparator.comparingInt(node -> node.frequency));
+        this.cache = new HashMap<K, Node>();
+        this.frequencyQueue = new PriorityQueue<Node>(Comparator.comparingInt(node -> node.frequency));
     }
 
     public V get(K key) {

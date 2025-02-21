@@ -139,7 +139,8 @@ public class KVServer extends Thread implements IKVServer {
 			ArrayList<String> lines = new ArrayList<>();
 			String line;
 			while((line = reader.readLine()) != null) {
-				if(line.contains(key)){
+				String[] KVPair = line.split("\\s+");
+				if(KVPair[0].equals(key)){
 					if(value.equals("null")){
 						continue;
 					}
@@ -174,6 +175,7 @@ public class KVServer extends Thread implements IKVServer {
 		// TODO Auto-generated method stub
         try {
             serverSocket = new ServerSocket(port);
+			System.out.println("Listening on port " + port);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
