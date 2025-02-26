@@ -203,7 +203,7 @@ public class KVServer extends Thread implements IKVServer {
 	public static void main(String[] args) throws Exception {
 		int port = 8080;
 		InetAddress allowedAddr = InetAddress.getByName("localhost");
-		String dbdir = "src/app_kvServer/KV.db";
+		String dbdir = "src/app_kvServer";
 		String logdir = "logs/server.log";
 		Level loglevel = Level.ALL;
 		for (int i = 0; i < args.length; i++) {
@@ -228,6 +228,11 @@ public class KVServer extends Thread implements IKVServer {
 			}
 		}
 		KVServer.allowedAddr = allowedAddr;
+		File dir2db = new File(dbdir);
+		if (!dir2db.exists()) {
+			dir2db.mkdirs();
+		}
+		dbdir+="/KV.db";
 		KVServer.dbdir = dbdir;
 		try {
 			// Initialize Log4j
