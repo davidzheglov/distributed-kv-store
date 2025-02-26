@@ -6,11 +6,12 @@ import shared.messages.KVMessageImpl;
 
 import java.io.*;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 
 public class ClientConnection implements Runnable, Serializable {
     private static Logger logger = Logger.getRootLogger();
-    private ObjectOutputStream outputStream;
-    private ObjectInputStream inputStream;
+    private OutputStream outputStream;
+    private InputStream inputStream;
     private Socket clientSocket;
     private KVServer kvServer;
     private boolean running;
@@ -24,16 +25,16 @@ public class ClientConnection implements Runnable, Serializable {
     @Override
     public void run() {
         try {
-            outputStream = new ObjectOutputStream(clientSocket.getOutputStream());
-            inputStream = new ObjectInputStream(clientSocket.getInputStream());
+            outputStream = clientSocket.getOutputStream();
+            inputStream = clientSocket.getInputStream();
             logger.info("New connection established with client: " + clientSocket.getInetAddress());
 
             while (isRunning()) {
                 try {
-                    KVMessage message = (KVMessage) inputStream.readObject();
+                    KVMessage message = KVMessageImpl.toKVMessage(inputStream);
                     logger.info("Received a new message: " + message.getStatus());
                     KVMessage response = processMessage(message);
-                    outputStream.writeObject(response);
+                    outputStream.write(response.toString().getBytes());
                 } catch (IOException e) {
                     logger.error("Error in reading a new message: ", e);
                     setRunning(false);

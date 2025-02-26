@@ -1,5 +1,7 @@
 package shared.messages;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.Serializable;
 
 public class KVMessageImpl implements KVMessage, Serializable {
@@ -30,5 +32,18 @@ public class KVMessageImpl implements KVMessage, Serializable {
         return this.value;
     }
 
+    public static KVMessage toKVMessage(InputStream input) throws IOException {
+        byte[] bytes = new byte[1024];
+        int len = input.read(bytes);
+        String tmp = new String(bytes, 0, len);
+        String[] msgs = tmp.split("\\s+");
+        StatusType status = StatusType.valueOf(msgs[0]);
+        String key = (msgs.length >= 2)? msgs[1] : "null";
+        String value = (msgs.length >= 3)? msgs[2] : "null";
+        return new KVMessageImpl(status, key, value);
+    }
 
+    public String toString() {
+        return status+" "+key+" "+value;
+    }
 }

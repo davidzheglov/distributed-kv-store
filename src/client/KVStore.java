@@ -5,9 +5,7 @@ import org.apache.log4j.Logger;
 import shared.messages.KVMessage;
 import shared.messages.KVMessageImpl;
 
-import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.*;
 import java.net.Socket;
 import java.util.HashSet;
 import java.util.Set;
@@ -19,8 +17,8 @@ public class KVStore implements KVCommInterface, Runnable {
 	private String address;
 	private int port;
 	private Socket socket;
-	private ObjectOutputStream out;
-	private ObjectInputStream in;
+	private OutputStream out;
+	private InputStream in;
 	private Set<KVClient> interfaces;
 	private boolean running;
 	private BlockingQueue<KVMessage> responseQueue; // Queue for server responses
@@ -56,7 +54,7 @@ public class KVStore implements KVCommInterface, Runnable {
 		while (isRunning()) {
 			try {
 				// Wait for a message from the server
-				KVMessage response = (KVMessage) in.readObject();
+				KVMessage response = KVMessageImpl.toKVMessage(in);
 				logger.info("Received response from server: " + response.getStatus());
 
 				// Add the response to the queue
@@ -79,8 +77,6 @@ public class KVStore implements KVCommInterface, Runnable {
 					}
 				}
 				break;
-			} catch (ClassNotFoundException e) {
-				logger.error("Unknown object type received from server!", e);
 			} catch (InterruptedException e) {
 				logger.error("Interrupted while waiting to add response to queue!", e);
 			}
@@ -106,7 +102,7 @@ public class KVStore implements KVCommInterface, Runnable {
 		KVMessageImpl msg = new KVMessageImpl(KVMessage.StatusType.PUT, key, value);
 
 		// Send the request to the server
-		out.writeObject(msg);
+		out.write(msg.toString().getBytes());
 		logger.info("Sent PUT request: " + key + " -> " + value);
 
 		// Wait for the server's response from the queue
@@ -124,7 +120,7 @@ public class KVStore implements KVCommInterface, Runnable {
 		KVMessageImpl msg = new KVMessageImpl(KVMessage.StatusType.GET, key);
 
 		// Send the request to the server
-		out.writeObject(msg);
+		out.write(msg.toString().getBytes());
 		logger.info("Sent GET request: " + key);
 
 		// Wait for the server's response from the queue
