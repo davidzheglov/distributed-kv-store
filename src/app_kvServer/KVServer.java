@@ -157,13 +157,14 @@ public class KVServer extends Thread implements IKVServer {
 			while (running) {
 				try {
 					Socket clientSocket = serverSocket.accept();
-					logger.info("New connection from " + clientSocket.getInetAddress());
+					logger.info("New connection from " + clientSocket.getInetAddress() + " received");
 
 					// Handle client connection in a new thread
 					// Check whether there is address restriction
 					if(allowedAddr == null || clientSocket.getInetAddress() == allowedAddr) {
 						ClientConnection clientConnection = new ClientConnection(clientSocket, this);
 						new Thread(clientConnection).start();
+						logger.info("New connection from " + clientSocket.getInetAddress() + " accepted");
 					}
 				} catch (IOException e) {
 					logger.error("Error accepting client connection: ", e);
