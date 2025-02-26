@@ -12,6 +12,8 @@ import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.Set;
 
 public class KVServer extends Thread implements IKVServer {
 	private static Logger logger = Logger.getRootLogger();
@@ -25,6 +27,8 @@ public class KVServer extends Thread implements IKVServer {
 	private DatabaseDriver dbDriver;
 	private Cache cache;
 	private static InetAddress bindAddr;
+
+	private Set<ClientConnection> clientConnections;
 
     static {
         try {
@@ -47,6 +51,7 @@ public class KVServer extends Thread implements IKVServer {
 			logger.error("Invalid directory: ", e);
             throw new RuntimeException(e);
         }
+		clientConnections = new HashSet<>();
         this.start();
 	}
 
@@ -202,6 +207,7 @@ public class KVServer extends Thread implements IKVServer {
 					// Handle client connection in a new thread
 					ClientConnection clientConnection = new ClientConnection(clientSocket, this);
 					new Thread(clientConnection).start();
+					clientConnections.add(clientConnection);
 				} catch (IOException e) {
 					logger.error("Error accepting client connection: ", e);
 				}
@@ -216,8 +222,22 @@ public class KVServer extends Thread implements IKVServer {
 	@Override
 	public void kill() {
 		running = false;
+        try {
+            serverSocket.close();
+        } catch (IOException e) {
+			logger.error("Error closing server socket: ", e);
+        }
+    }
+
+	@Override
+	public void close() {
+		running = false;
 		dbDriver.disconnect();
 		try {
+			clientConnections.forEach((ClientConnection client) -> {
+				client.setRunning(false);
+			});
+			logger.info("ClientConnection sessions closed.");
 			if (serverSocket != null) {
 				serverSocket.close();
 				logger.info("Server socket closed.");
@@ -225,11 +245,6 @@ public class KVServer extends Thread implements IKVServer {
 		} catch (IOException e) {
 			logger.error("Error closing server socket: ", e);
 		}
-	}
-
-	@Override
-	public void close() {
-		kill();
 	}
 
 	//TODO: printHelp
