@@ -38,8 +38,6 @@ public class ClientConnection implements Runnable, Serializable {
                 } catch (IOException e) {
                     logger.error("Error in reading a new message: ", e);
                     setRunning(false);
-                } catch (ClassNotFoundException e) {
-                    logger.error("Error, class not found: ", e);
                 }
             }
         } catch (IOException e) {
