@@ -214,8 +214,8 @@ public class KVClient implements IKVClient {
     public static void main(String[] args) {
         System.out.println("Starting...");
         try {
-            logger.info("Starting KV CLIENT ...");
             new LogSetup("logs/client.log", Level.OFF);
+            logger.info("Starting KV CLIENT ...");
             KVClient client = new KVClient();
             client.run();
             System.out.println("client");
