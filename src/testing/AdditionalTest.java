@@ -6,6 +6,7 @@ import client.KVStore;
 import org.junit.Test;
 
 import junit.framework.TestCase;
+import shared.messages.KVMessage;
 
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -13,34 +14,7 @@ import java.util.concurrent.locks.Lock;
 
 public class AdditionalTest extends TestCase {
 
-//    private KVStore kvClient;
-//    private KVServer kvServer;
-//    public void setUp() {
-//        kvServer = new KVServer(8080, 10, "FIFO");
-//        try {
-//            Thread.sleep(2000); // wait for kvServer to be fully established
-//        } catch (InterruptedException e) {
-//            throw new RuntimeException(e);
-//        }
-//        kvClient = new KVStore("localhost", 50000);
-//        try {
-//            kvClient.connect();
-//        } catch (Exception e) {
-//            throw new RuntimeException(e);
-//        }
-//    }
-//
-//    public void tearDown() {
-//        if(kvClient != null) {
-//            kvClient.disconnect();
-//            kvClient = null;
-//        }
-//        if(kvServer != null) {
-//            kvServer.clearStorage();
-//            kvServer.close();
-//            kvServer = null;
-//        }
-//    }
+
 
     @Test
     public void testCache() throws Exception {
@@ -123,6 +97,18 @@ public class AdditionalTest extends TestCase {
         kvServer.close();
     }
 
+    @Test
+    public void testSQLInjection() throws Exception {
+        KVServer kvServer = new KVServer(8080, 3, "LRU");
+        Thread.sleep(1000);
+        KVStore kvClient = new KVStore("localhost", 8080);
+        kvClient.connect();
+        kvClient.put("Secret", "Data");
+        assertEquals(KVMessage.StatusType.GET_ERROR, kvClient.get("foo' OR '1'='1").getStatus());
+        kvClient.disconnect();
+        kvServer.clearStorage();
+        kvServer.close();
+    }
     @Test
     public void testPerformance() throws Exception {
         int request = 6000;
