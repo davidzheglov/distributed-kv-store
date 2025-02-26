@@ -6,9 +6,10 @@ import shared.messages.KVMessageImpl;
 
 import java.io.*;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 
 public class ClientConnection implements Runnable, Serializable {
+    private static int KEYMAXBYTES = 20; // 20B
+    private static int VALUEMAXBYTES = 120 * 1024; //120kB
     private static Logger logger = Logger.getRootLogger();
     private OutputStream outputStream;
     private InputStream inputStream;
@@ -55,16 +56,29 @@ public class ClientConnection implements Runnable, Serializable {
         return this.running;
     }
 
+    private Boolean checkKeyValid(String key) {
+        return key.getBytes().length < KEYMAXBYTES;
+    }
+
+    private Boolean checkValueValid(String value) {
+        return value.getBytes().length < VALUEMAXBYTES;
+    }
+
     public KVMessage processMessage(KVMessage message) {
+        String key = message.getKey();
+        String value = message.getValue();
         switch (message.getStatus()) {
             case GET:
                 try {
                     logger.info("Received a GET message: " + message.getStatus());
-                    String value = kvServer.getKV(message.getKey());
-                    if (value != null) {
-                        return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, message.getKey(), value);
+                    if(!checkKeyValid(key)) {
+                        return new KVMessageImpl(KVMessage.StatusType.FAILED, "Key size exceed limit: 20 Bytes");
+                    }
+                    String valueStored = kvServer.getKV(key);
+                    if (valueStored != null) {
+                        return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, key, valueStored);
                     } else {
-                        return new KVMessageImpl(KVMessage.StatusType.GET_ERROR, message.getKey());
+                        return new KVMessageImpl(KVMessage.StatusType.GET_ERROR, key);
                     }
                 } catch (Exception e) {
                     logger.error("Error while processing GET request: ", e);
@@ -73,8 +87,12 @@ public class ClientConnection implements Runnable, Serializable {
 
             case PUT:
                 logger.info("Received a PUT message: " + message.getStatus());
-                String key = message.getKey();
-                String value = message.getValue();
+                if(!checkKeyValid(key)) {
+                    return new KVMessageImpl(KVMessage.StatusType.FAILED, "Key size exceed limit: 20 Bytes");
+                }
+                if(!checkValueValid(value)) {
+                    return new KVMessageImpl(KVMessage.StatusType.FAILED, "Value size exceed limit: 120 kBytes");
+                }
                 boolean keyExists = kvServer.inStorage(key); // Check if the key already exists
                 if (!value.equalsIgnoreCase("null")) {
                     // Handle PUT or UPDATE

@@ -14,9 +14,6 @@ import java.nio.file.Paths;
 import java.sql.SQLException;
 
 public class KVServer extends Thread implements IKVServer {
-	private static int KEYMAXBYTES = 20; // 20B
-	private static int VALUEMAXBYTES = 120 * 1024; //120kB
-
 	private static Logger logger = Logger.getRootLogger();
 
 	private int port;
@@ -96,20 +93,10 @@ public class KVServer extends Thread implements IKVServer {
 		return cache.get(key) != null;
 	}
 
-	private Boolean checkKeyValid(String key) {
-		return key.getBytes().length < KEYMAXBYTES;
-	}
-
-	private Boolean checkValueValid(String value) {
-		return value.getBytes().length < VALUEMAXBYTES;
-	}
 
 	@Override
 	public String getKV(String key) throws Exception {
 		// Check cache first
-		if(!checkKeyValid(key)) {
-			return null;
-		}
 		String value = cache.get(key);
 		if (value != null) {
 			logger.info("Retrieved key '" + key + "' from cache.");
@@ -136,18 +123,12 @@ public class KVServer extends Thread implements IKVServer {
 	@Override
 	public Boolean putKV(String key, String value) throws Exception {
 		if (value == null) {
-			if(!checkKeyValid(key)){
-				return false;
-			}
 			// Handle DELETE request
 			if(deleteFromStorage(key)){
 				cache.put(key, "null"); // Remove from cache
 				return true;
 			}
 		} else {
-			if(!checkKeyValid(key) || !checkValueValid(value)){
-				return false;
-			}
 			// Handle PUT request
 			if(writeToStorage(key, value)){
 				cache.put(key, value); // Update cache
