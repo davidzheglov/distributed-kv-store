@@ -1,5 +1,7 @@
 package app_kvServer;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.*;
@@ -8,11 +10,11 @@ public class DatabaseDriver implements IDatabaseDriver {
     private Path filePath;
     private Connection conn;
 
-    public DatabaseDriver(String filePath) {
-        this.filePath = Paths.get(filePath);
+    public DatabaseDriver(Path filePath) {
+        this.filePath = filePath;
     }
 
-    public boolean connect() {
+    public boolean connect() throws IOException {
         try {
             Class.forName("org.sqlite.JDBC");
             System.out.println("SQLite JDBC driver loaded successfully.");
@@ -20,8 +22,11 @@ public class DatabaseDriver implements IDatabaseDriver {
             System.out.println("SQLite JDBC driver not found:" + e.getMessage());
             return false;
         }
-
-        String url = "jdbc:sqlite:" + filePath.toString();
+        if(!Files.exists(filePath)) {
+            Files.createDirectories(filePath);
+        }
+        String dbfile = filePath.toString() + "/KV.db";
+        String url = "jdbc:sqlite:" + dbfile;
 
         try {
             conn = DriverManager.getConnection(url);

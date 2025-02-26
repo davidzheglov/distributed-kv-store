@@ -9,6 +9,9 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.SQLException;
 
 public class KVServer extends Thread implements IKVServer {
@@ -19,19 +22,33 @@ public class KVServer extends Thread implements IKVServer {
 	private String strategy;
 	private ServerSocket serverSocket;
 	private boolean running;
-	private static String dbdir = "src/app_kvServer/KV.db";
+	private static Path dbdir = Paths.get("src/app_kvServer");
 	private DatabaseDriver dbDriver;
 	private Cache cache;
-	private static InetAddress allowedAddr = null;
+	private static InetAddress bindAddr;
 
-	public KVServer(int port, int cacheSize, String strategy) {
+    static {
+        try {
+            bindAddr = InetAddress.getByName("localhost");
+        } catch (UnknownHostException e) {
+			logger.error("Invalid bind address: ", e);
+            throw new RuntimeException(e);
+        }
+    }
+
+    public KVServer(int port, int cacheSize, String strategy) {
 		this.port = port;
 		this.cacheSize = cacheSize;
 		this.strategy = strategy;
 		this.cache = new Cache(cacheSize, strategy); // Initialize cache
 		dbDriver = new DatabaseDriver(dbdir);
-		dbDriver.connect();
-		this.start();
+        try {
+            dbDriver.connect();
+        } catch (IOException e) {
+			logger.error("Invalid directory: ", e);
+            throw new RuntimeException(e);
+        }
+        this.start();
 	}
 
 	@Override
@@ -150,7 +167,7 @@ public class KVServer extends Thread implements IKVServer {
 	@Override
 	public void run() {
 		try {
-			serverSocket = new ServerSocket(port);
+			serverSocket = new ServerSocket(port, 50, bindAddr);
 			logger.info("Server started on port " + port);
 			running = true;
 
@@ -160,12 +177,9 @@ public class KVServer extends Thread implements IKVServer {
 					logger.info("New connection from " + clientSocket.getInetAddress() + " received");
 
 					// Handle client connection in a new thread
-					// Check whether there is address restriction
-					if(allowedAddr == null || clientSocket.getInetAddress() == allowedAddr) {
-						ClientConnection clientConnection = new ClientConnection(clientSocket, this);
-						new Thread(clientConnection).start();
-						logger.info("New connection from " + clientSocket.getInetAddress() + " accepted");
-					}
+					ClientConnection clientConnection = new ClientConnection(clientSocket, this);
+					new Thread(clientConnection).start();
+					logger.info("New connection from " + clientSocket.getInetAddress() + " accepted");
 				} catch (IOException e) {
 					logger.error("Error accepting client connection: ", e);
 				}
@@ -203,8 +217,6 @@ public class KVServer extends Thread implements IKVServer {
 
 	public static void main(String[] args) throws Exception {
 		int port = 8080;
-		InetAddress allowedAddr = InetAddress.getByName("localhost");
-		String dbdir = "src/app_kvServer";
 		String logdir = "logs/server.log";
 		Level loglevel = Level.ALL;
 		for (int i = 0; i < args.length; i++) {
@@ -214,11 +226,11 @@ public class KVServer extends Thread implements IKVServer {
 			}
 			else if(args[i].equals("-a")) {
 				i++;
-				allowedAddr = InetAddress.getByName(args[i]);
+				bindAddr = InetAddress.getByName(args[i]);
 			}
 			else if(args[i].equals("-d")) {
 				i++;
-				dbdir = args[i];
+				dbdir = Paths.get(args[i]);
 			}
 			else if(args[i].equals("-l")) {
 				i++;
@@ -228,13 +240,6 @@ public class KVServer extends Thread implements IKVServer {
 				printHelp();
 			}
 		}
-		KVServer.allowedAddr = allowedAddr;
-		File dir2db = new File(dbdir);
-		if (!dir2db.exists()) {
-			dir2db.mkdirs();
-		}
-		dbdir+="/KV.db";
-		KVServer.dbdir = dbdir;
 		try {
 			// Initialize Log4j
 			new LogSetup(logdir, loglevel); // Log to both console and file
