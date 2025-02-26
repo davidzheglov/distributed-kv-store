@@ -212,7 +212,9 @@ public class KVClient implements IKVClient {
      * @param args contains the port number at args[0].
      */
     public static void main(String[] args) {
+        System.out.println("Starting...");
         try {
+            logger.info("Starting KV CLIENT ...");
             new LogSetup("logs/client.log", Level.OFF);
             KVClient client = new KVClient();
             client.run();
