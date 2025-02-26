@@ -11,5 +11,5 @@ public interface IDatabaseDriver {
     /**
      * Stores a given key-value pair on the drive
      */
-    void storeKeyValue(String key, String value) throws Exception;
+    Boolean storeKeyValue(String key, String value) throws Exception;
 }

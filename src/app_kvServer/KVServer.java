@@ -125,27 +125,40 @@ public class KVServer extends Thread implements IKVServer {
 			// Handle DELETE request
 			deleteFromStorage(key);
 			cache.put(key, "null"); // Remove from cache
-			logger.info("Deleted key '" + key + "' from storage and cache.");
 		} else {
 			// Handle PUT request
 			writeToStorage(key, value);
 			cache.put(key, value); // Update cache
-			logger.info("Stored key '" + key + "' with value '" + value + "'.");
 		}
 	}
 
 	private void writeToStorage(String key, String value) throws Exception {
 		boolean keyExists = inStorage(key);
 		if(keyExists) {
-			dbDriver.updateKeyValue(key, value);
+			if(dbDriver.updateKeyValue(key, value)){
+				logger.info("Updated key '" + key + "' with value '" + value + "'.");
+			}
+			else {
+				logger.error("Attempt to update key '" + key + "' with value '" + value + "' failed!");
+			}
 		}
 		else {
-			dbDriver.storeKeyValue(key, value);
+			if(dbDriver.storeKeyValue(key, value)){
+				logger.info("Stored key '" + key + "' with value '" + value + "'.");
+			}
+			else {
+				logger.error("Attempt to store key '" + key + "' with value '" + value + "' failed!");
+			}
 		}
 	}
 
 	private void deleteFromStorage(String key) throws Exception {
-		dbDriver.deleteKeyValue(key);
+		if(dbDriver.deleteKeyValue(key)){
+			logger.info("Deleted key '" + key + "' from storage and cache.");
+		}
+		else {
+			logger.info("Attempt to delete key '" + key + "' from storage and cache failed!");
+		}
 	}
 
 	@Override

@@ -82,30 +82,30 @@ public class DatabaseDriver implements IDatabaseDriver {
     }
 
     @Override
-    public void storeKeyValue(String key, String value) throws SQLException {
+    public Boolean storeKeyValue(String key, String value) throws SQLException {
         String sql_stmt = "INSERT INTO keyValue(key,value) VALUES(?,?)";
 
         PreparedStatement pstmt = conn.prepareStatement(sql_stmt);
         pstmt.setString(1, key);
         pstmt.setString(2, value);
-        pstmt.execute();
+        return (pstmt.executeUpdate()>0); // affected row > 0, operation success
     }
 
-    public void deleteKeyValue(String key) throws SQLException {
+    public Boolean deleteKeyValue(String key) throws SQLException {
         String sql_stmt = "DELETE FROM keyValue WHERE key = ?";
 
         PreparedStatement pstmt = conn.prepareStatement(sql_stmt);
         pstmt.setString(1, key);
-        pstmt.execute();
+        return (pstmt.executeUpdate()>0); // affected row > 0, operation success
     }
 
-    public void updateKeyValue(String key, String value) throws SQLException {
+    public Boolean updateKeyValue(String key, String value) throws SQLException {
         String sql_stmt = "UPDATE keyValue SET value = ? WHERE key = ?";
 
         PreparedStatement pstmt = conn.prepareStatement(sql_stmt);
         pstmt.setString(1, value);
         pstmt.setString(2, key);
-        pstmt.execute();
+        return (pstmt.executeUpdate()>0); // affected row > 0, operation success
     }
 
     public void clearKeyValue() throws SQLException{

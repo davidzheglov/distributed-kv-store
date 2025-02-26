@@ -76,10 +76,9 @@ public class ClientConnection implements Runnable, Serializable {
                     logger.info("Received a PUT message: " + message.getStatus());
                     String key = message.getKey();
                     String value = message.getValue();
-
+                    boolean keyExists = kvServer.inStorage(key); // Check if the key already exists
                     if (!value.equalsIgnoreCase("null")) {
                         // Handle PUT or UPDATE
-                        boolean keyExists = kvServer.inStorage(key); // Check if the key already exists
                         kvServer.putKV(key, value); // Insert or update the key-value pair
                         if (keyExists) {
                             // Key already existed, so this is an update
@@ -91,8 +90,13 @@ public class ClientConnection implements Runnable, Serializable {
                     } else {
                         // Handle DELETE
                         try {
-                            kvServer.putKV(key, null); // Delete the key
-                            return new KVMessageImpl(KVMessage.StatusType.DELETE_SUCCESS, key);
+                            if(keyExists) {
+                                kvServer.putKV(key, null); // Delete the key
+                                return new KVMessageImpl(KVMessage.StatusType.DELETE_SUCCESS, key);
+                            }
+                            else {
+                                return new KVMessageImpl(KVMessage.StatusType.DELETE_ERROR, key);
+                            }
                         } catch (Exception e) {
                             logger.error("Error while processing DELETE request: ", e);
                             return new KVMessageImpl(KVMessage.StatusType.DELETE_ERROR, key);
