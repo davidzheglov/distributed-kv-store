@@ -35,6 +35,9 @@ public class KVMessageImpl implements KVMessage, Serializable {
     public static KVMessage toKVMessage(InputStream input) throws IOException {
         byte[] bytes = new byte[1024];
         int len = input.read(bytes);
+        if(len == -1) {
+            throw new IOException("End of stream reached, no data read");
+        }
         String tmp = new String(bytes, 0, len);
         String[] msgs = tmp.split("\\s+");
         StatusType status;
