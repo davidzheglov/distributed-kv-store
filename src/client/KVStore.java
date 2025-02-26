@@ -31,6 +31,7 @@ public class KVStore implements KVCommInterface, Runnable {
 		this.running = true;
 		this.interfaces = new HashSet<>();
 		this.responseQueue = new LinkedBlockingQueue<>();
+		System.out.println("Connecting to " + this.address + ":" + this.port);
 		logger.info("Connecting to " + address + ":" + port);
 	}
 
