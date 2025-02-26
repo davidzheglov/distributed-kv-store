@@ -1,45 +1,34 @@
 package shared.messages;
 
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.Serializable;
 
-/**
- * TODO: Is this the intended implementation?
- */
-public class KVMessageImpl implements KVMessage {
+public class KVMessageImpl implements KVMessage, Serializable {
+    private StatusType status;
     private String key;
     private String value;
-    private StatusType status;
-
-    public KVMessageImpl(String key, String value, StatusType status) {
+    private int version;
+    public KVMessageImpl(StatusType status, String key, String value) {
+        this.status = status;
         this.key = key;
         this.value = value;
+    }
+
+
+    public KVMessageImpl(StatusType status, String key)
+    {
         this.status = status;
+        this.key = key;
     }
 
-    @Override
-    public String getKey() {
-        return key;
-    }
-
-    @Override
-    public String getValue() {
-        return value;
-    }
-
-    @Override
     public StatusType getStatus() {
-        return status;
+        return this.status;
+    }
+    public String getKey() {
+        return this.key;
+    }
+    public String getValue() {
+        return this.value;
     }
 
-    public static KVMessage toKVMessage(InputStream input) throws Exception {
-        byte[] bytes = new byte[1024];
-        int len = input.read(bytes);
-        String tmp = new String(bytes, 0, len);
-        String[] msgs = tmp.split("\\s+");
-        StatusType status = StatusType.valueOf(msgs[0]);
-        String key = (msgs.length >= 2)? msgs[1] : "null";
-        String value = (msgs.length >= 3)? msgs[2] : "null";
-        return new KVMessageImpl(key, value, status);
-    }
+
 }

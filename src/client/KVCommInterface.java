@@ -2,7 +2,10 @@ package client;
 
 import shared.messages.KVMessage;
 
+import java.io.IOException;
+
 public interface KVCommInterface {
+	public enum SocketStatus{CONNECTED, DISCONNECTED, CONNECTION_LOST};
 
 	/**
 	 * Establishes a connection to the KV Server.
@@ -10,7 +13,7 @@ public interface KVCommInterface {
 	 * @throws Exception
 	 *             if connection could not be established.
 	 */
-	public void connect() throws Exception;
+	public void connect() throws IOException;
 
 	/**
 	 * disconnects the client from the currently connected server.
@@ -43,3 +46,4 @@ public interface KVCommInterface {
 	 */
 	public KVMessage get(String key) throws Exception;
 }
+

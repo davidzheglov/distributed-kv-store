@@ -1,139 +1,126 @@
 package app_kvServer;
 
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.Socket;
-
-import java.io.IOException;
-
-import org.apache.log4j.*;
+import org.apache.log4j.Logger;
 import shared.messages.KVMessage;
 import shared.messages.KVMessageImpl;
 
+import java.io.*;
+import java.net.Socket;
 
-/**
- * Represents a connection end point for a particular client that is
- * connected to the server. This class is responsible for message reception
- * and sending.
- * TODO: log4j
- * TODO: When will there be PUT_ERROR AND DELETE_ERROR situation in HandleMsg() method?
- */
-public class ClientConnection implements Runnable {
-
+public class ClientConnection implements Runnable, Serializable {
     private static Logger logger = Logger.getRootLogger();
-
-    private boolean isOpen;
-
+    private ObjectOutputStream outputStream;
+    private ObjectInputStream inputStream;
     private Socket clientSocket;
-    private KVServer server;
-    private InputStream input;
-    private OutputStream output;
+    private KVServer kvServer;
+    private boolean running;
 
-    /**
-     * Constructs a new CientConnection object for a given TCP socket.
-     * @param clientSocket the Socket object for the client connection.
-     */
-    public ClientConnection(Socket clientSocket, KVServer server) {
+    public ClientConnection(Socket clientSocket, KVServer kvServer) {
         this.clientSocket = clientSocket;
-        this.isOpen = true;
-        this.server = server;
+        this.kvServer = kvServer;
+        this.running = true;
     }
 
-    /**
-     * Initializes and starts the client connection.
-     * Loops until the connection is closed or aborted by the client.
-     */
+    @Override
     public void run() {
         try {
-            output = clientSocket.getOutputStream();
-            input = clientSocket.getInputStream();
-            while(isOpen) { // when to close the connection?
+            outputStream = new ObjectOutputStream(clientSocket.getOutputStream());
+            inputStream = new ObjectInputStream(clientSocket.getInputStream());
+            logger.info("New connection established with client: " + clientSocket.getInetAddress());
+
+            while (isRunning()) {
                 try {
-                    handleMsg();
-                    /* connection either terminated by the client or lost due to
-                     * network problems*/
-                } catch (Exception ioe) {
-                    logger.error("Error! Connection lost!");
-                    isOpen = false;
+                    KVMessage message = (KVMessage) inputStream.readObject();
+                    logger.info("Received a new message: " + message.getStatus());
+                    KVMessage response = processMessage(message);
+                    outputStream.writeObject(response);
+                } catch (IOException e) {
+                    logger.error("Error in reading a new message: ", e);
+                    setRunning(false);
+                } catch (ClassNotFoundException e) {
+                    logger.error("Error, class not found: ", e);
                 }
             }
-
-        } catch (IOException ioe) {
-            logger.error("Error! Connection could not be established!", ioe);
+        } catch (IOException e) {
+            logger.error("Error while establishing connection: ", e);
         } finally {
-            try {
-                if (clientSocket != null) {
-                    input.close();
-                    output.close();
-                    clientSocket.close();
-                }
-            } catch (IOException ioe) {
-                logger.error("Error! Unable to tear down connection!", ioe);
-            }
+            tearDownConnection();
         }
     }
 
-    /**
-     * Method sends a TextMessage using this socket.
-     * @param msg the message that is to be sent.
-     * @throws IOException some I/O error regarding the output stream
-     */
-    public void sendMessage(String msg) throws IOException {
-        output.write(msg.getBytes());
-        output.flush();
-        logger.info("SEND \t<"
-                + clientSocket.getInetAddress().getHostAddress() + ":"
-                + clientSocket.getPort() + ">: '"
-                + msg +"'");
+    public void setRunning(boolean run) {
+        this.running = run;
     }
 
-    /**
-     * Closing the session, called by KVServer
-     */
-    public void sessionClose() {
-        isOpen = false;
+    public boolean isRunning() {
+        return this.running;
     }
-    /**
-     * Handling messages from the client, sending back the status accordingly
-     * @throws Exception conversion of input stream to KVMessage
-     */
-    public void handleMsg() throws Exception {
-        KVMessage msg = KVMessageImpl.toKVMessage(input);
-        KVMessage.StatusType cmd = msg.getStatus();
-        String msgKey = msg.getKey();
-        String msgValue = msg.getValue();
-        String returnMsg = null;
-        if(cmd == KVMessage.StatusType.GET) {
-            String value = server.getKV(msgKey);
-            if(value != null) {
-                returnMsg = "GET_SUCCESS "+msgKey+" "+value;
-            }
-            else {
-                returnMsg = "GET_ERROR";
-            }
+
+    public KVMessage processMessage(KVMessage message) {
+        switch (message.getStatus()) {
+            case GET:
+                try {
+                    logger.info("Received a GET message: " + message.getStatus());
+                    String value = kvServer.getKV(message.getKey());
+                    if (value != null) {
+                        return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, message.getKey(), value);
+                    } else {
+                        return new KVMessageImpl(KVMessage.StatusType.GET_ERROR, message.getKey());
+                    }
+                } catch (Exception e) {
+                    logger.error("Error while processing GET request: ", e);
+                    return new KVMessageImpl(KVMessage.StatusType.GET_ERROR, message.getKey());
+                }
+
+            case PUT:
+                try {
+                    logger.info("Received a PUT message: " + message.getStatus());
+                    String key = message.getKey();
+                    String value = message.getValue();
+
+                    if (!value.equalsIgnoreCase("null")) {
+                        // Handle PUT or UPDATE
+                        boolean keyExists = kvServer.inStorage(key); // Check if the key already exists
+                        kvServer.putKV(key, value); // Insert or update the key-value pair
+
+                        if (keyExists) {
+                            // Key already existed, so this is an update
+                            return new KVMessageImpl(KVMessage.StatusType.PUT_UPDATE, key, value);
+                        } else {
+                            // Key did not exist, so this is a new insertion
+                            return new KVMessageImpl(KVMessage.StatusType.PUT_SUCCESS, key, value);
+                        }
+                    } else {
+                        // Handle DELETE
+                        try {
+                            kvServer.putKV(key, null); // Delete the key
+                            return new KVMessageImpl(KVMessage.StatusType.DELETE_SUCCESS, key);
+                        } catch (Exception e) {
+                            logger.error("Error while processing DELETE request: ", e);
+                            return new KVMessageImpl(KVMessage.StatusType.DELETE_ERROR, key);
+                        }
+                    }
+                } catch (Exception e) {
+                    logger.error("Error while processing PUT request: ", e);
+                    return new KVMessageImpl(KVMessage.StatusType.PUT_ERROR, message.getKey(), message.getValue());
+                }
+
+            default:
+                logger.error("Received an unknown message status: " + message.getStatus());
+                return new KVMessageImpl(KVMessage.StatusType.FAILED, message.getKey(), "Unknown status");
         }
-        else if(cmd.equals(KVMessage.StatusType.PUT)) {
-            try {
-                if ((server.getKV(msgKey) == null)) {
-                    returnMsg = "PUT_SUCCESS "+msgKey+" "+msgValue;
-                } else if (!msgValue.equals("null")) {
-                    returnMsg = "PUT_UPDATE "+msgKey+" "+msgValue;
-                } else {
-                    returnMsg = "DELETE_SUCCESS "+msgKey+" "+msgValue;
-                }
-                server.putKV(msgKey, msgValue);
-            } catch (Exception e) {
-                if(msgValue.equals("null")) {
-                    returnMsg = "DELETE_ERROR";
-                }
-                else {
-                    returnMsg = "PUT_ERROR";
-                }
-            }
-        }
-        if(returnMsg != null) {
-            sendMessage(returnMsg);
+    }
+
+    private void tearDownConnection() {
+        try {
+            if (inputStream != null) inputStream.close();
+            if (outputStream != null) outputStream.close();
+            if (clientSocket != null) clientSocket.close();
+            logger.info("Connection closed for client: " + clientSocket.getInetAddress());
+        } catch (IOException e) {
+            logger.error("Error while closing connection: ", e);
         }
     }
 }
+
 

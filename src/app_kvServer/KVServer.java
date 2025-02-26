@@ -1,5 +1,10 @@
 package app_kvServer;
 
+import logger.LogSetup;
+import org.apache.log4j.Level;
+import org.apache.log4j.Logger;
+import shared.messages.KVMessage;
+
 import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -9,20 +14,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
 
-import org.apache.log4j.*;
-import shared.messages.KVMessage;
-
-/**
- * TODO: update, delete logic in putKV() method
- * TODO: log4j
- * TODO: synchronization for multiple clients?
- * TODO: stop the connection as the Server close?
- * TODO: find better way to store Key-Value pairs
- */
 public class KVServer extends Thread implements IKVServer {
 	private static Logger logger = Logger.getRootLogger();
 
@@ -31,199 +23,231 @@ public class KVServer extends Thread implements IKVServer {
 	private String strategy;
 	private ServerSocket serverSocket;
 	private boolean running;
-	private Path path = Paths.get("src\\app_kvServer\\KVDB.txt");
-	// may add a set of clientConnection to listen, close them when closing the server
-
+	private Path path = Paths.get("src/app_kvServer/KVDB.txt"); // File storage path
 	private Cache cache;
-	/**
-	 * Start KV Server at given port
-	 * @param port given port for storage server to operate
-	 * @param cacheSize specifies how many key-value pairs the server is allowed
-	 *           to keep in-memory
-	 * @param strategy specifies the cache replacement strategy in case the cache
-	 *           is full and there is a GET- or PUT-request on a key that is
-	 *           currently not contained in the cache. Options are "FIFO", "LRU",
-	 *           and "LFU".
-	 */
+
 	public KVServer(int port, int cacheSize, String strategy) {
-		// TODO Auto-generated method stub
 		this.port = port;
 		this.cacheSize = cacheSize;
 		this.strategy = strategy;
-		cache = new Cache(cacheSize, strategy);
+		this.cache = new Cache(cacheSize, strategy); // Initialize cache
 		this.start();
 	}
-	
+
 	@Override
-	public int getPort(){
-		// TODO Auto-generated method stub
+	public int getPort() {
 		return port;
 	}
 
 	@Override
-    public String getHostname(){
-		// TODO Auto-generated method stub
+	public String getHostname() {
 		return serverSocket.getInetAddress().getHostName();
 	}
 
 	@Override
-    public CacheStrategy getCacheStrategy(){
-		// TODO Auto-generated method stub
+	public CacheStrategy getCacheStrategy() {
 		return CacheStrategy.valueOf(strategy);
 	}
 
 	@Override
-    public int getCacheSize(){
-		// TODO Auto-generated method stub
+	public int getCacheSize() {
 		return cacheSize;
 	}
 
 	@Override
-    public boolean inStorage(String key) {
-		// TODO Auto-generated method stub
-        try {
-            BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset());
+	public boolean inStorage(String key) {
+		try {
+			BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset());
 			String line;
-			while((line = reader.readLine()) != null) {
+			while ((line = reader.readLine()) != null) {
 				String[] KVPair = line.split("\\s+");
-				if(key.equals(KVPair[0])) {
+				if (key.equals(KVPair[0])) {
 					return true;
 				}
 			}
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-        return false;
+		} catch (IOException e) {
+			logger.error("Error reading from storage: ", e);
+		}
+		return false;
 	}
 
 	@Override
-    public boolean inCache(String key){
-		// TODO Auto-generated method stub
+	public boolean inCache(String key) {
 		return cache.get(key) != null;
 	}
 
 	@Override
-    public String getKV(String key) throws Exception{
-		// TODO Auto-generated method stub
-		if(inCache(key)) {
-			return cache.get(key);
+	public String getKV(String key) throws Exception {
+		// Check cache first
+		String value = cache.get(key);
+		if (value != null) {
+			logger.info("Retrieved key '" + key + "' from cache.");
+			return value;
 		}
-		try {
-			BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset());
+
+		// Check storage
+		try (BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset())) {
 			String line;
-			while((line = reader.readLine()) != null) {
+			while ((line = reader.readLine()) != null) {
 				String[] KVPair = line.split("\\s+");
-				if(key.equals(KVPair[0])) {
-					cache.put(KVPair[0], KVPair[1]);
-					return KVPair[1];
+				if (key.equals(KVPair[0])) {
+					value = KVPair[1];
+					cache.put(key, value); // Update cache
+					logger.info("Retrieved key '" + key + "' from storage.");
+					return value;
 				}
 			}
 		} catch (IOException e) {
-			throw new RuntimeException(e);
+			logger.error("Error reading from storage: ", e);
+			throw new Exception("Failed to read from storage.");
 		}
+
+		logger.info("Key '" + key + "' not found.");
 		return null;
 	}
 
 	@Override
-    public void putKV(String key, String value) throws Exception{
-		// TODO Auto-generated method stub
-		cache.put(key, value);
-		BufferedWriter writer;
-		if(!inStorage(key)) {
-			writer = Files.newBufferedWriter(path, Charset.defaultCharset(), StandardOpenOption.APPEND);
-			writer.write(key+" "+value);
-			writer.newLine();
+	public void putKV(String key, String value) throws Exception {
+		if (value == null) {
+			// Handle DELETE request
+			deleteFromStorage(key);
+			cache.put(key, "null"); // Remove from cache
+			logger.info("Deleted key '" + key + "' from storage and cache.");
+		} else {
+			// Handle PUT request
+			writeToStorage(key, value);
+			cache.put(key, value); // Update cache
+			logger.info("Stored key '" + key + "' with value '" + value + "'.");
 		}
-		else {
-			BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset());
-			ArrayList<String> lines = new ArrayList<>();
+	}
+
+	private void writeToStorage(String key, String value) throws IOException {
+		ArrayList<String> lines = new ArrayList<>();
+		boolean keyExists = false;
+
+		// Read all lines and update the key if it exists
+		try (BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset())) {
 			String line;
-			while((line = reader.readLine()) != null) {
+			while ((line = reader.readLine()) != null) {
 				String[] KVPair = line.split("\\s+");
-				if(KVPair[0].equals(key)){
-					if(value.equals("null")){
-						continue;
-					}
-					else {
-						line = key+" "+value;
-					}
+				if (KVPair[0].equals(key)) {
+					lines.add(key + " " + value); // Update the value
+					keyExists = true;
+				} else {
+					lines.add(line);
 				}
-				lines.add(line);
 			}
-			writer = Files.newBufferedWriter(path, Charset.defaultCharset());
-			for (int i = 0; i < lines.size(); i++) {
-				writer.write(lines.get(i));
+		}
+
+		// If the key doesn't exist, add it
+		if (!keyExists) {
+			lines.add(key + " " + value);
+		}
+
+		// Write all lines back to the file
+		try (BufferedWriter writer = Files.newBufferedWriter(path, Charset.defaultCharset())) {
+			for (String line : lines) {
+				writer.write(line);
 				writer.newLine();
 			}
 		}
-		writer.close();
 	}
 
-	@Override
-    public void clearCache(){
-		// TODO Auto-generated method stub
-		cache.clearAll();
-	}
+	private void deleteFromStorage(String key) throws IOException {
+		ArrayList<String> lines = new ArrayList<>();
 
-	@Override
-    public void clearStorage(){
-		// TODO Auto-generated method stub
-	}
-
-	@Override
-    public void run(){
-		// TODO Auto-generated method stub
-        try {
-            serverSocket = new ServerSocket(port);
-			System.out.println("Listening on port " + port);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-		/*
-			Closing the server not handled yet, use while(true)
-		 */
-		running = true;
-		Socket clientSocket = null;
-        while(running) {
-			try {
-				// listening on any connection to port, stops the execution when not receiving
-				clientSocket = serverSocket.accept();
-				// open a thread, pass the received socket for clientConnection class to handle it
-				ClientConnection client = new ClientConnection(clientSocket, this);
-				new Thread(client).start();
-			} catch (IOException ioe) {
-				logger.error("Error! Connection could not be established!", ioe);
+		// Read all lines and skip the key to be deleted
+		try (BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset())) {
+			String line;
+			while ((line = reader.readLine()) != null) {
+				String[] KVPair = line.split("\\s+");
+				if (!KVPair[0].equals(key)) {
+					lines.add(line);
+				}
 			}
-        }
+		}
+
+		// Write all lines back to the file
+		try (BufferedWriter writer = Files.newBufferedWriter(path, Charset.defaultCharset())) {
+			for (String line : lines) {
+				writer.write(line);
+				writer.newLine();
+			}
+		}
+	}
+
+	@Override
+	public void clearCache() {
+		cache.clearAll();
+		logger.info("Cache cleared.");
+	}
+
+	@Override
+	public void clearStorage() {
+		try (BufferedWriter writer = Files.newBufferedWriter(path, Charset.defaultCharset())) {
+			writer.write(""); // Clear the file
+			logger.info("Storage cleared.");
+		} catch (IOException e) {
+			logger.error("Error clearing storage: ", e);
+		}
+	}
+
+	@Override
+	public void run() {
+		try {
+			serverSocket = new ServerSocket(port);
+			logger.info("Server started on port " + port);
+			running = true;
+
+			while (running) {
+				try {
+					Socket clientSocket = serverSocket.accept();
+					logger.info("New connection from " + clientSocket.getInetAddress());
+
+					// Handle client connection in a new thread
+					ClientConnection clientConnection = new ClientConnection(clientSocket, this);
+					new Thread(clientConnection).start();
+				} catch (IOException e) {
+					logger.error("Error accepting client connection: ", e);
+				}
+			}
+		} catch (IOException e) {
+			logger.error("Error starting server: ", e);
+		} finally {
+			kill();
+		}
+	}
+
+	@Override
+	public void kill() {
+		running = false;
+		try {
+			if (serverSocket != null) {
+				serverSocket.close();
+				logger.info("Server socket closed.");
+			}
+		} catch (IOException e) {
+			logger.error("Error closing server socket: ", e);
+		}
+	}
+
+	@Override
+	public void close() {
 		kill();
 	}
 
-	/*
-		Kill/Close, temporarily both handle as closing server
-	 */
-	@Override
-    public void kill(){
-		// TODO Auto-generated method stub
-		try {
-			serverSocket.close();
-			running = false;
-		} catch (IOException e) {
-			throw new RuntimeException(e);
-		}
-	}
-
-	@Override
-    public void close(){
-		// TODO Auto-generated method stub
-		try {
-			serverSocket.close();
-			running = false;
-		} catch (IOException e) {
-			throw new RuntimeException(e);
-		}
-    }
-
 	public static void main(String[] args) {
-		KVServer server = new KVServer(50000, 10, "FIFO");
+		try {
+			// Initialize Log4j
+			new LogSetup("logs/server.log", Level.ALL); // Log to both console and file
+			logger.info("Log4j initialized successfully.");
+
+			// Start the server
+			KVServer server = new KVServer(50000, 10, "FIFO");
+		} catch (IOException e) {
+			System.out.println("Error! Unable to initialize logger!");
+			e.printStackTrace();
+			System.exit(1);
+		}
 	}
 }
