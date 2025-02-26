@@ -72,39 +72,42 @@ public class ClientConnection implements Runnable, Serializable {
                 }
 
             case PUT:
-                try {
-                    logger.info("Received a PUT message: " + message.getStatus());
-                    String key = message.getKey();
-                    String value = message.getValue();
-                    boolean keyExists = kvServer.inStorage(key); // Check if the key already exists
-                    if (!value.equalsIgnoreCase("null")) {
-                        // Handle PUT or UPDATE
-                        kvServer.putKV(key, value); // Insert or update the key-value pair
-                        if (keyExists) {
-                            // Key already existed, so this is an update
-                            return new KVMessageImpl(KVMessage.StatusType.PUT_UPDATE, key, value);
-                        } else {
-                            // Key did not exist, so this is a new insertion
-                            return new KVMessageImpl(KVMessage.StatusType.PUT_SUCCESS, key, value);
+                logger.info("Received a PUT message: " + message.getStatus());
+                String key = message.getKey();
+                String value = message.getValue();
+                boolean keyExists = kvServer.inStorage(key); // Check if the key already exists
+                if (!value.equalsIgnoreCase("null")) {
+                    // Handle PUT or UPDATE
+                    try {
+                        if(kvServer.putKV(key, value)){ // Insert or update the key-value pair
+                            if (keyExists) {
+                                // Key already existed, so this is an update
+                                return new KVMessageImpl(KVMessage.StatusType.PUT_UPDATE, key, value);
+                            } else {
+                                // Key did not exist, so this is a new insertion
+                                return new KVMessageImpl(KVMessage.StatusType.PUT_SUCCESS, key, value);
+                            }
                         }
-                    } else {
-                        // Handle DELETE
-                        try {
-                            if(keyExists) {
-                                kvServer.putKV(key, null); // Delete the key
-                                return new KVMessageImpl(KVMessage.StatusType.DELETE_SUCCESS, key);
-                            }
-                            else {
-                                return new KVMessageImpl(KVMessage.StatusType.DELETE_ERROR, key);
-                            }
-                        } catch (Exception e) {
-                            logger.error("Error while processing DELETE request: ", e);
+                        else {
+                            return new KVMessageImpl(KVMessage.StatusType.PUT_ERROR, key, value);
+                        }
+                    } catch (Exception e) {
+                        logger.error("Error while processing PUT request: ", e);
+                        return new KVMessageImpl(KVMessage.StatusType.PUT_ERROR, message.getKey(), message.getValue());
+                    }
+                } else {
+                    // Handle DELETE
+                    try {
+                        if(kvServer.putKV(key, null)) {
+                            return new KVMessageImpl(KVMessage.StatusType.DELETE_SUCCESS, key);
+                        }
+                        else {
                             return new KVMessageImpl(KVMessage.StatusType.DELETE_ERROR, key);
                         }
+                    } catch (Exception e) {
+                        logger.error("Error while processing DELETE request: ", e);
+                        return new KVMessageImpl(KVMessage.StatusType.DELETE_ERROR, key);
                     }
-                } catch (Exception e) {
-                    logger.error("Error while processing PUT request: ", e);
-                    return new KVMessageImpl(KVMessage.StatusType.PUT_ERROR, message.getKey(), message.getValue());
                 }
 
             default:

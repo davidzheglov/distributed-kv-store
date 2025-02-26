@@ -14,6 +14,9 @@ import java.nio.file.Paths;
 import java.sql.SQLException;
 
 public class KVServer extends Thread implements IKVServer {
+	private static int KEYMAXBYTES = 20; // 20B
+	private static int VALUEMAXBYTES = 120 * 1024; //120kB
+
 	private static Logger logger = Logger.getRootLogger();
 
 	private int port;
@@ -93,9 +96,20 @@ public class KVServer extends Thread implements IKVServer {
 		return cache.get(key) != null;
 	}
 
+	private Boolean checkKeyValid(String key) {
+		return key.getBytes().length < KEYMAXBYTES;
+	}
+
+	private Boolean checkValueValid(String value) {
+		return value.getBytes().length < VALUEMAXBYTES;
+	}
+
 	@Override
 	public String getKV(String key) throws Exception {
 		// Check cache first
+		if(!checkKeyValid(key)) {
+			return null;
+		}
 		String value = cache.get(key);
 		if (value != null) {
 			logger.info("Retrieved key '" + key + "' from cache.");
@@ -120,19 +134,27 @@ public class KVServer extends Thread implements IKVServer {
 	}
 
 	@Override
-	public void putKV(String key, String value) throws Exception {
+	public Boolean putKV(String key, String value) throws Exception {
+		if(!checkKeyValid(key) || !checkValueValid(value)){
+			return false;
+		}
 		if (value == null) {
 			// Handle DELETE request
-			deleteFromStorage(key);
-			cache.put(key, "null"); // Remove from cache
+			if(deleteFromStorage(key)){
+				cache.put(key, "null"); // Remove from cache
+				return true;
+			}
 		} else {
 			// Handle PUT request
-			writeToStorage(key, value);
-			cache.put(key, value); // Update cache
+			if(writeToStorage(key, value)){
+				cache.put(key, value); // Update cache
+				return true;
+			}
 		}
+		return false;
 	}
 
-	private void writeToStorage(String key, String value) throws Exception {
+	private Boolean writeToStorage(String key, String value) throws Exception {
 		boolean keyExists = inStorage(key);
 		if(keyExists) {
 			if(dbDriver.updateKeyValue(key, value)){
@@ -140,6 +162,7 @@ public class KVServer extends Thread implements IKVServer {
 			}
 			else {
 				logger.error("Attempt to update key '" + key + "' with value '" + value + "' failed!");
+				return false;
 			}
 		}
 		else {
@@ -148,17 +171,21 @@ public class KVServer extends Thread implements IKVServer {
 			}
 			else {
 				logger.error("Attempt to store key '" + key + "' with value '" + value + "' failed!");
+				return false;
 			}
 		}
+		return true;
 	}
 
-	private void deleteFromStorage(String key) throws Exception {
+	private Boolean deleteFromStorage(String key) throws Exception {
 		if(dbDriver.deleteKeyValue(key)){
 			logger.info("Deleted key '" + key + "' from storage and cache.");
 		}
 		else {
 			logger.info("Attempt to delete key '" + key + "' from storage and cache failed!");
+			return false;
 		}
+		return true;
 	}
 
 	@Override
