@@ -29,16 +29,14 @@ public class KVStore implements KVCommInterface, Runnable {
 		this.running = true;
 		this.interfaces = new HashSet<>();
 		this.responseQueue = new LinkedBlockingQueue<>();
-		System.out.println("Connecting to " + this.address + ":" + this.port);
-		logger.info("Connecting to " + address + ":" + port);
 	}
 
 	@Override
 	public void connect() throws IOException {
 		try {
 			socket = new Socket(address, port);
-			out = new ObjectOutputStream(socket.getOutputStream());
-			in = new ObjectInputStream(socket.getInputStream());
+			out = socket.getOutputStream();
+			in = socket.getInputStream();
 			logger.info("Connection established to " + address + ":" + port);
 
 			// Start a thread to listen for server responses
