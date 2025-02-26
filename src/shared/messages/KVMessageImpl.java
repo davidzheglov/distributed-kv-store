@@ -37,7 +37,7 @@ public class KVMessageImpl implements KVMessage, Serializable {
         int len = input.read(bytes);
         String tmp = new String(bytes, 0, len);
         String[] msgs = tmp.split("\\s+");
-        StatusType status = StatusType.valueOf(msgs[0]);
+        StatusType status = StatusType.valueOf(msgs[0].toUpperCase());
         String key = (msgs.length >= 2)? msgs[1] : "null";
         String value = (msgs.length >= 3)? msgs[2] : "null";
         return new KVMessageImpl(status, key, value);
