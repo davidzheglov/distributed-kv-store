@@ -1,5 +1,6 @@
 package testing;
 
+import app_kvClient.KVClient;
 import app_kvServer.KVServer;
 import client.KVStore;
 import org.junit.Test;
@@ -7,58 +8,123 @@ import org.junit.Test;
 import junit.framework.TestCase;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.Lock;
 
 public class AdditionalTest extends TestCase {
 
 //    private KVStore kvClient;
-//    private static KVServer kvServer;
-//    static {
-//        kvServer = new KVServer(8080, 10, "FIFO");
-//    }
+//    private KVServer kvServer;
 //    public void setUp() {
+//        kvServer = new KVServer(8080, 10, "FIFO");
+//        try {
+//            Thread.sleep(2000); // wait for kvServer to be fully established
+//        } catch (InterruptedException e) {
+//            throw new RuntimeException(e);
+//        }
 //        kvClient = new KVStore("localhost", 50000);
 //        try {
 //            kvClient.connect();
 //        } catch (Exception e) {
+//            throw new RuntimeException(e);
 //        }
 //    }
 //
 //    public void tearDown() {
-//        kvClient.disconnect();
+//        if(kvClient != null) {
+//            kvClient.disconnect();
+//            kvClient = null;
+//        }
+//        if(kvServer != null) {
+//            kvServer.clearStorage();
+//            kvServer.close();
+//            kvServer = null;
+//        }
 //    }
-//
-//    @AfterClass
-//    public static void tearDownAfterClass() {
-//        kvServer.close();
-//    }
 
     @Test
-    public void testCache() {
-
+    public void testCache() throws Exception {
+        KVServer kvServer = new KVServer(8080, 10, "FIFO");
+        Thread.sleep(1000);
+        KVStore kvClient = new KVStore("localhost", 8080);
+        kvClient.connect();
+        kvClient.put("foo", "bar");
+        kvClient.get("foo");
+        assertEquals("bar", kvServer.getCache().get("foo"));
+        kvClient.disconnect();
+        kvServer.clearStorage();
+        kvServer.close();
     }
 
     @Test
-    public void testCacheStrategyFIFO() {
-
+    public void testCacheStrategyFIFO() throws Exception {
+        KVServer kvServer = new KVServer(8080, 3, "FIFO");
+        Thread.sleep(1000);
+        KVStore kvClient = new KVStore("localhost", 8080);
+        kvClient.connect();
+        kvClient.put("foo0", "bar0");
+        kvClient.get("foo0");
+        kvClient.put("foo1", "bar1");
+        kvClient.get("foo1");
+        kvClient.put("foo2", "bar2");
+        kvClient.get("foo2");
+        kvClient.put("foo3", "bar3");
+        kvClient.get("foo3");
+        assertNull(kvServer.getCache().get("foo0"));
+        kvClient.disconnect();
+        kvServer.clearStorage();
+        kvServer.close();
     }
 
     @Test
-    public void testCacheStrategyLRU() {
-
+    public void testCacheStrategyLRU() throws Exception {
+        KVServer kvServer = new KVServer(8080, 3, "LRU");
+        Thread.sleep(1000);
+        KVStore kvClient = new KVStore("localhost", 8080);
+        kvClient.connect();
+        kvClient.put("foo0", "bar0");
+        kvClient.get("foo0");
+        kvClient.put("foo1", "bar1");
+        kvClient.get("foo1");
+        kvClient.put("foo2", "bar2");
+        kvClient.get("foo2");
+        kvClient.get("foo0");
+        kvClient.put("foo3", "bar3");
+        kvClient.get("foo3");
+        assertNull(kvServer.getCache().get("foo1"));
+        kvClient.disconnect();
+        kvServer.clearStorage();
+        kvServer.close();
     }
 
     @Test
-    public void testCacheStrategyLFU() {
+    public void testCacheStrategyLFU() throws Exception {
+        KVServer kvServer = new KVServer(8080, 3, "LRU");
+        Thread.sleep(1000);
+        KVStore kvClient = new KVStore("localhost", 8080);
+        kvClient.connect();
+        kvClient.put("foo0", "bar0");
+        kvClient.get("foo0");
+        kvClient.put("foo1", "bar1");
+        kvClient.get("foo1");
+        kvClient.put("foo2", "bar2");
+        kvClient.get("foo2");
 
+        kvClient.get("foo0");
+        kvClient.get("foo0");
+        kvClient.get("foo1");
+        kvClient.get("foo1");
+
+        kvClient.put("foo3", "bar3");
+        kvClient.get("foo3");
+        assertNull(kvServer.getCache().get("foo2"));
+        kvClient.disconnect();
+        kvServer.clearStorage();
+        kvServer.close();
     }
 
     @Test
-    public void testMultClient() {
-
-    }
-
-    @Test
-    public void testPerformance() throws IOException, InterruptedException {
+    public void testPerformance() throws Exception {
         int request = 6000;
         String[] strategy = {"FIFO", "LRU", "LFU"};
         int[] putRatio = {80, 50, 20};
@@ -72,7 +138,7 @@ public class AdditionalTest extends TestCase {
                     System.out.println("--------------------------ROUND START-------------------------");
                     System.out.println("strategy: "+strategy[i]+", get"+getRatio[j]+"%/put"+putRatio[j]+"%, CacheSize: "+cacheSizes[k]);
                     KVServer kvServer = new KVServer(8080, cacheSizes[k], strategy[i]);
-                    Thread.sleep(1000); //give some time for kvServer to fully establish
+                    Thread.sleep(1000);
                     KVStore kvClient = new KVStore("localhost", 8080);
                     kvClient.connect();
                     int putRequest = request*putRatio[j]/100;
