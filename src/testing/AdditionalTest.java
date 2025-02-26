@@ -24,7 +24,11 @@ public class AdditionalTest extends TestCase {
         kvClient.connect();
         kvClient.put("foo", "bar");
         kvClient.get("foo");
-        assertEquals("bar", kvServer.getCache().get("foo"));
+        assertTrue(kvServer.inCache("foo"));
+        kvClient.put("foo", "far");
+        assertEquals("far", kvServer.getCache().get("foo"));
+        kvClient.put("foo","null");
+        assertFalse(kvServer.inCache("foo"));
         kvClient.disconnect();
         kvServer.clearStorage();
         kvServer.close();
@@ -104,7 +108,10 @@ public class AdditionalTest extends TestCase {
         KVStore kvClient = new KVStore("localhost", 8080);
         kvClient.connect();
         kvClient.put("Secret", "Data");
-        assertEquals(KVMessage.StatusType.GET_ERROR, kvClient.get("foo' OR '1'='1").getStatus());
+        String maliciousKey = "foo' OR '1'='1";
+        assertEquals(KVMessage.StatusType.GET_ERROR, kvClient.get(maliciousKey).getStatus());
+        kvClient.put(maliciousKey, "modifiedData");
+        assertEquals("Data", kvClient.get("Secret").getValue());
         kvClient.disconnect();
         kvServer.clearStorage();
         kvServer.close();
@@ -132,28 +139,33 @@ public class AdditionalTest extends TestCase {
                     long totalPutTime = 0;
                     long totalGetTime = 0;
                     long start = System.nanoTime();
-                    for (int l = 0; l < putRequest; l++) {
-                        long putStart = System.nanoTime();
-                        kvClient.put(key, value);
-                        long putEnd = System.nanoTime();
-                        totalPutTime += putEnd - putStart;
+                    for (int l = 0; l < putRequest/600; l++) {
+                        for (int m = 0; m < 600; m++) {
+                            long putStart = System.nanoTime();
+                            kvClient.put(key+m, value+m);
+                            long putEnd = System.nanoTime();
+                            totalPutTime += putEnd - putStart;
+                        }
                     }
-                    for (int l = 0; l < getRequest; l++) {
-                        long getStart = System.nanoTime();
-                        kvClient.get(key);
-                        long getEnd = System.nanoTime();
-                        totalGetTime += getEnd - getStart;
+                    for (int l = 0; l < getRequest/600; l++) {
+                        for (int m = 0; m < 600; m++) {
+                            long getStart = System.nanoTime();
+                            kvClient.get(key);
+                            long getEnd = System.nanoTime();
+                            totalGetTime += getEnd - getStart;
+                        }
                     }
                     long end = System.nanoTime();
                     kvClient.disconnect();
                     kvServer.clearStorage();
                     kvServer.close();
                     double durationInSeconds = (end - start) / 1_000_000_000.0;
+                    double totalRequestTimeInMillisecond = (totalGetTime + totalPutTime) / 1_000_000.0;
                     double putInMillisecond = totalPutTime / 1_000_000.0;
                     double getInMillisecond = totalGetTime / 1_000_000.0;
                     double avgPutLatency = putInMillisecond / putRequest;
                     double avgGetLatency = getInMillisecond / getRequest;
-                    double avgLatency = durationInSeconds / request;
+                    double avgLatency = totalRequestTimeInMillisecond / request;
                     double throughput = request / durationInSeconds;
                     System.out.println("The average latency of put request is: " + avgPutLatency + "ms");
                     System.out.println("The average latency of get request is: " + avgGetLatency + "ms");
