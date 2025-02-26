@@ -3,6 +3,7 @@
     <CLASSES>
       <root url="jar://$PROJECT_DIR$/libs/junit-4.10.jar!/" />
       <root url="jar://$PROJECT_DIR$/libs/log4j-1.2.17.jar!/" />
+      <root url="jar://$PROJECT_DIR$/libs/sqlite-jdbc-3.49.1.0.jar!/" />
     </CLASSES>
     <JAVADOC />
     <SOURCES />

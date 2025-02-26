@@ -3,17 +3,13 @@ package app_kvServer;
 import logger.LogSetup;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
-import shared.messages.KVMessage;
 
 import java.io.*;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.nio.charset.Charset;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
+import java.net.UnknownHostException;
+import java.sql.SQLException;
 
 public class KVServer extends Thread implements IKVServer {
 	private static Logger logger = Logger.getRootLogger();
@@ -23,14 +19,18 @@ public class KVServer extends Thread implements IKVServer {
 	private String strategy;
 	private ServerSocket serverSocket;
 	private boolean running;
-	private Path path = Paths.get("src/app_kvServer/KVDB.txt"); // File storage path
+	private static String dbdir = "src/app_kvServer/KV.db";
+	private DatabaseDriver dbDriver;
 	private Cache cache;
+	private static InetAddress allowedAddr = null;
 
 	public KVServer(int port, int cacheSize, String strategy) {
 		this.port = port;
 		this.cacheSize = cacheSize;
 		this.strategy = strategy;
 		this.cache = new Cache(cacheSize, strategy); // Initialize cache
+		dbDriver = new DatabaseDriver(dbdir);
+		dbDriver.connect();
 		this.start();
 	}
 
@@ -54,18 +54,19 @@ public class KVServer extends Thread implements IKVServer {
 		return cacheSize;
 	}
 
+	public Cache getCache() {
+		return cache;
+	}
+
 	@Override
 	public boolean inStorage(String key) {
 		try {
-			BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset());
-			String line;
-			while ((line = reader.readLine()) != null) {
-				String[] KVPair = line.split("\\s+");
-				if (key.equals(KVPair[0])) {
-					return true;
-				}
+			String value = dbDriver.findKey(key);
+			if(value != null) {
+				logger.info("Retrieved key '" + key + "' from storage.");
+				return true;
 			}
-		} catch (IOException e) {
+		} catch (SQLException e) {
 			logger.error("Error reading from storage: ", e);
 		}
 		return false;
@@ -86,18 +87,14 @@ public class KVServer extends Thread implements IKVServer {
 		}
 
 		// Check storage
-		try (BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset())) {
-			String line;
-			while ((line = reader.readLine()) != null) {
-				String[] KVPair = line.split("\\s+");
-				if (key.equals(KVPair[0])) {
-					value = KVPair[1];
-					cache.put(key, value); // Update cache
-					logger.info("Retrieved key '" + key + "' from storage.");
-					return value;
-				}
+		try {
+			value = dbDriver.findKey(key);
+			if(value != null) {
+				cache.put(key, value); // Update cache
+				logger.info("Retrieved key '" + key + "' from storage.");
+				return value;
 			}
-		} catch (IOException e) {
+		} catch (SQLException e) {
 			logger.error("Error reading from storage: ", e);
 			throw new Exception("Failed to read from storage.");
 		}
@@ -121,59 +118,18 @@ public class KVServer extends Thread implements IKVServer {
 		}
 	}
 
-	private void writeToStorage(String key, String value) throws IOException {
-		ArrayList<String> lines = new ArrayList<>();
-		boolean keyExists = false;
-
-		// Read all lines and update the key if it exists
-		try (BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset())) {
-			String line;
-			while ((line = reader.readLine()) != null) {
-				String[] KVPair = line.split("\\s+");
-				if (KVPair[0].equals(key)) {
-					lines.add(key + " " + value); // Update the value
-					keyExists = true;
-				} else {
-					lines.add(line);
-				}
-			}
+	private void writeToStorage(String key, String value) throws Exception {
+		boolean keyExists = inStorage(key);
+		if(keyExists) {
+			dbDriver.updateKeyValue(key, value);
 		}
-
-		// If the key doesn't exist, add it
-		if (!keyExists) {
-			lines.add(key + " " + value);
-		}
-
-		// Write all lines back to the file
-		try (BufferedWriter writer = Files.newBufferedWriter(path, Charset.defaultCharset())) {
-			for (String line : lines) {
-				writer.write(line);
-				writer.newLine();
-			}
+		else {
+			dbDriver.storeKeyValue(key, value);
 		}
 	}
 
-	private void deleteFromStorage(String key) throws IOException {
-		ArrayList<String> lines = new ArrayList<>();
-
-		// Read all lines and skip the key to be deleted
-		try (BufferedReader reader = Files.newBufferedReader(path, Charset.defaultCharset())) {
-			String line;
-			while ((line = reader.readLine()) != null) {
-				String[] KVPair = line.split("\\s+");
-				if (!KVPair[0].equals(key)) {
-					lines.add(line);
-				}
-			}
-		}
-
-		// Write all lines back to the file
-		try (BufferedWriter writer = Files.newBufferedWriter(path, Charset.defaultCharset())) {
-			for (String line : lines) {
-				writer.write(line);
-				writer.newLine();
-			}
-		}
+	private void deleteFromStorage(String key) throws Exception {
+		dbDriver.deleteKeyValue(key);
 	}
 
 	@Override
@@ -184,10 +140,9 @@ public class KVServer extends Thread implements IKVServer {
 
 	@Override
 	public void clearStorage() {
-		try (BufferedWriter writer = Files.newBufferedWriter(path, Charset.defaultCharset())) {
-			writer.write(""); // Clear the file
-			logger.info("Storage cleared.");
-		} catch (IOException e) {
+		try {
+			dbDriver.clearKeyValue();
+		} catch (Exception e) {
 			logger.error("Error clearing storage: ", e);
 		}
 	}
@@ -205,8 +160,11 @@ public class KVServer extends Thread implements IKVServer {
 					logger.info("New connection from " + clientSocket.getInetAddress());
 
 					// Handle client connection in a new thread
-					ClientConnection clientConnection = new ClientConnection(clientSocket, this);
-					new Thread(clientConnection).start();
+					// Check whether there is address restriction
+					if(allowedAddr == null || clientSocket.getInetAddress() == allowedAddr) {
+						ClientConnection clientConnection = new ClientConnection(clientSocket, this);
+						new Thread(clientConnection).start();
+					}
 				} catch (IOException e) {
 					logger.error("Error accepting client connection: ", e);
 				}
@@ -221,6 +179,7 @@ public class KVServer extends Thread implements IKVServer {
 	@Override
 	public void kill() {
 		running = false;
+		dbDriver.disconnect();
 		try {
 			if (serverSocket != null) {
 				serverSocket.close();
@@ -236,18 +195,50 @@ public class KVServer extends Thread implements IKVServer {
 		kill();
 	}
 
-	public static void main(String[] args) {
+	//TODO: printHelp
+	public static void printHelp() {
+		System.out.println("Help");
+	}
+
+	public static void main(String[] args) throws Exception {
+		int port = 8080;
+		InetAddress allowedAddr = InetAddress.getByName("localhost");
+		String dbdir = "src/app_kvServer/KV.db";
+		String logdir = "logs/server.log";
+		Level loglevel = Level.ALL;
+		for (int i = 0; i < args.length; i++) {
+			if(args[i].equals("-p")){
+				i++;
+				port = Integer.parseInt(args[i]);
+			}
+			else if(args[i].equals("-a")) {
+				i++;
+				allowedAddr = InetAddress.getByName(args[i]);
+			}
+			else if(args[i].equals("-d")) {
+				i++;
+				dbdir = args[i];
+			}
+			else if(args[i].equals("-l")) {
+				i++;
+				logdir = args[i];
+			}
+			else if(args[i].equals("h")) {
+				printHelp();
+			}
+		}
+		KVServer.allowedAddr = allowedAddr;
+		KVServer.dbdir = dbdir;
 		try {
 			// Initialize Log4j
-			new LogSetup("logs/server.log", Level.ALL); // Log to both console and file
+			new LogSetup(logdir, loglevel); // Log to both console and file
 			logger.info("Log4j initialized successfully.");
-
-			// Start the server
-			KVServer server = new KVServer(50000, 10, "FIFO");
 		} catch (IOException e) {
 			System.out.println("Error! Unable to initialize logger!");
 			e.printStackTrace();
 			System.exit(1);
 		}
+		// Start the server
+		KVServer server = new KVServer(port, 10, "FIFO");
 	}
 }

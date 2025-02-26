@@ -82,7 +82,6 @@ public class ClientConnection implements Runnable, Serializable {
                         // Handle PUT or UPDATE
                         boolean keyExists = kvServer.inStorage(key); // Check if the key already exists
                         kvServer.putKV(key, value); // Insert or update the key-value pair
-
                         if (keyExists) {
                             // Key already existed, so this is an update
                             return new KVMessageImpl(KVMessage.StatusType.PUT_UPDATE, key, value);

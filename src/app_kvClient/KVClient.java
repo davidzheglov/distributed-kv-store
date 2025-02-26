@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.UnknownHostException;
 
-// TODO: finish main and run and handlemessage
 public class KVClient implements IKVClient {
 
     private static Logger logger = Logger.getRootLogger();

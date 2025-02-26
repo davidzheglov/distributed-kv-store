@@ -68,7 +68,6 @@ public class Cache {
 
 /**
  * LFUCache, included frequency count to achieve LFU
- * TODO: or find better solution for LFU
  * @param <K> Key
  * @param <V> Value
  */
