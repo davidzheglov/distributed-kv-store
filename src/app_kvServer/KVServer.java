@@ -9,7 +9,6 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.SQLException;
@@ -174,12 +173,11 @@ public class KVServer extends Thread implements IKVServer {
 			while (running) {
 				try {
 					Socket clientSocket = serverSocket.accept();
-					logger.info("New connection from " + clientSocket.getInetAddress() + " received");
+					logger.info("New connection from " + clientSocket.getInetAddress());
 
 					// Handle client connection in a new thread
 					ClientConnection clientConnection = new ClientConnection(clientSocket, this);
 					new Thread(clientConnection).start();
-					logger.info("New connection from " + clientSocket.getInetAddress() + " accepted");
 				} catch (IOException e) {
 					logger.error("Error accepting client connection: ", e);
 				}
