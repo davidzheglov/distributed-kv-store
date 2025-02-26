@@ -135,16 +135,19 @@ public class KVServer extends Thread implements IKVServer {
 
 	@Override
 	public Boolean putKV(String key, String value) throws Exception {
-		if(!checkKeyValid(key) || !checkValueValid(value)){
-			return false;
-		}
 		if (value == null) {
+			if(!checkKeyValid(key)){
+				return false;
+			}
 			// Handle DELETE request
 			if(deleteFromStorage(key)){
 				cache.put(key, "null"); // Remove from cache
 				return true;
 			}
 		} else {
+			if(!checkKeyValid(key) || !checkValueValid(value)){
+				return false;
+			}
 			// Handle PUT request
 			if(writeToStorage(key, value)){
 				cache.put(key, value); // Update cache
