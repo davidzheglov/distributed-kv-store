@@ -216,6 +216,8 @@ public class KVClient implements IKVClient {
             new LogSetup("logs/client.log", Level.OFF);
             KVClient client = new KVClient();
             client.run();
+            System.out.println("client");
+            logger.info("client");
         } catch (IOException e) {
             System.out.println("Error! Unable to initialize logger!");
             e.printStackTrace();
