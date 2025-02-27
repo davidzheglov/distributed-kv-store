@@ -194,6 +194,7 @@ public class KVServer extends Thread implements IKVServer {
 
 	@Override
 	public void run() {
+		System.out.println(Thread.currentThread());
 		try {
 			serverSocket = new ServerSocket(port, 50, bindAddr);
 			logger.info("Server started on port " + port);
@@ -214,8 +215,6 @@ public class KVServer extends Thread implements IKVServer {
 			}
 		} catch (IOException e) {
 			logger.error("Error starting server: ", e);
-		} finally {
-			kill();
 		}
 	}
 
@@ -225,8 +224,9 @@ public class KVServer extends Thread implements IKVServer {
         try {
             serverSocket.close();
         } catch (IOException e) {
-			logger.error("Error closing server socket: ", e);
+			logger.info("Server socket closed.");
         }
+		logger.info("Server shutdown.");
     }
 
 	@Override
@@ -234,9 +234,9 @@ public class KVServer extends Thread implements IKVServer {
 		running = false;
 		dbDriver.disconnect();
 		try {
-			clientConnections.forEach((ClientConnection client) -> {
-				client.setRunning(false);
-			});
+			for(ClientConnection connection: clientConnections) {
+				connection.setRunning(false);
+			}
 			logger.info("ClientConnection sessions closed.");
 			if (serverSocket != null) {
 				serverSocket.close();
@@ -247,9 +247,14 @@ public class KVServer extends Thread implements IKVServer {
 		}
 	}
 
-	//TODO: printHelp
 	public static void printHelp() {
-		System.out.println("Help");
+		System.out.println("List of command line parameters: ");
+		System.out.println("-p\t\tSets the port of the server");
+		System.out.println("-a\t\tWhich address the server should listen to, set the default to localhost");
+		System.out.println("-d\t\tDirectory for files (Put here the files you need to persist the data, the directory is created upfront and you can rely on that it exists)");
+		System.out.println("-l\t\tRelative path of the logfile, e.g., “echo.log”, set the default to be current directory");
+		System.out.println("-ll\t\tLoglevel, e.g., INFO, ALL, …, set the default to be ALL");
+		System.out.println("-h\t\tDisplay the help");
 	}
 
 	public static void main(String[] args) throws Exception {
@@ -273,7 +278,7 @@ public class KVServer extends Thread implements IKVServer {
 				i++;
 				logdir = args[i];
 			}
-			else if(args[i].equals("h")) {
+			else if(args[i].equals("-h")) {
 				printHelp();
 			}
 		}
