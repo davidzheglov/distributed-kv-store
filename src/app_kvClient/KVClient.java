@@ -211,14 +211,10 @@ public class KVClient implements IKVClient {
      * @param args contains the port number at args[0].
      */
     public static void main(String[] args) {
-        System.out.println("Starting...");
         try {
             new LogSetup("logs/client.log", Level.OFF);
-            logger.info("Starting KV CLIENT ...");
             KVClient client = new KVClient();
             client.run();
-            System.out.println("client");
-            logger.info("client");
         } catch (IOException e) {
             System.out.println("Error! Unable to initialize logger!");
             e.printStackTrace();
