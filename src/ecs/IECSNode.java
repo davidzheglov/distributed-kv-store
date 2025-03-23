@@ -1,6 +1,8 @@
 package ecs;
 
-public interface IECSNode {
+import java.math.BigInteger;
+
+public interface IECSNode extends Comparable<IECSNode> {
 
     /**
      * @return  the name of the node (ie "Server 8.8.8.8")
@@ -22,4 +24,7 @@ public interface IECSNode {
      */
     public String[] getNodeHashRange();
 
+    public int compareTo(IECSNode o);
+
+    public String getNodeHashVal();
 }

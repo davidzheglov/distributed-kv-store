@@ -165,4 +165,6 @@ public class KVStore implements KVCommInterface, Runnable {
 			logger.info("Connection closed!");
 		}
 	}
+
+	// Update metadata in client
 }

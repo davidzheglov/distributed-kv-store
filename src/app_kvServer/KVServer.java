@@ -194,7 +194,6 @@ public class KVServer extends Thread implements IKVServer {
 
 	@Override
 	public void run() {
-		System.out.println(Thread.currentThread());
 		try {
 			serverSocket = new ServerSocket(port, 50, bindAddr);
 			logger.info("Server started on port " + port);
@@ -264,7 +263,18 @@ public class KVServer extends Thread implements IKVServer {
 		for (int i = 0; i < args.length; i++) {
 			if(args[i].equals("-p")){
 				i++;
-				port = Integer.parseInt(args[i]);
+				int p;
+				try {
+					p = Integer.parseInt(args[i]);
+				} catch (NumberFormatException e) {
+					throw new RuntimeException("You have entered an invalid port number! Try another port number");
+				}
+				if (p < 1024) {
+					System.out.println("You have entered an invalid port number! Try another port number" +
+							" (Note: port number has to be larger than 1024)");
+					System.exit(1);
+				}
+				port = p;
 			}
 			else if(args[i].equals("-a")) {
 				i++;
@@ -277,6 +287,10 @@ public class KVServer extends Thread implements IKVServer {
 			else if(args[i].equals("-l")) {
 				i++;
 				logdir = args[i];
+			}
+			else if(args[i].equals("ll")) {
+				i++;
+				loglevel = Level.toLevel(args[i]);
 			}
 			else if(args[i].equals("-h")) {
 				printHelp();

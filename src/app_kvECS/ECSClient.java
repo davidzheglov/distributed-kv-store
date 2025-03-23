@@ -1,73 +1,216 @@
 package app_kvECS;
 
-import java.util.Map;
-import java.util.Collection;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.UnknownHostException;
+import java.util.*;
 
-import ecs.IECSNode;
+import ecs.ECSNode;
+import logger.LogSetup;
+import org.apache.log4j.Level;
+import org.apache.log4j.Logger;
+import shared.HashHelper;
 
-public class ECSClient implements IECSClient {
+// possibly open another ECSService class to handle stuff like transferData etc
+public class ECSClient extends Thread implements IECSClient {
+    private static Logger logger = Logger.getRootLogger();
 
-    @Override
-    public boolean start() {
-        // TODO
-        return false;
+    private static TreeMap<String, ECSNode> nodes = new TreeMap<>();
+    private static int port = 8080; // default port number 8080
+    private static InetAddress bindAddr;
+    private ServerSocket ECS;
+
+    static {
+        try {
+            bindAddr = InetAddress.getByName("localhost");
+        } catch (UnknownHostException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     @Override
-    public boolean stop() {
-        // TODO
-        return false;
+    public void run() {
+        try {
+            ECS = new ServerSocket(port, 50, bindAddr);
+        } catch (IOException e) {
+            logger.error("Fail to start ECS service: ", e);
+        }
+        try {
+            Socket KVServer = ECS.accept();
+            ECSNode node = new ECSNode(KVServer);
+            nodes.put(node.getNodeHashVal(), node);
+        } catch (IOException e) {
+            logger.error("Error when connecting to ECS from server: ", e);
+        }
     }
 
     @Override
-    public boolean shutdown() {
+    public ECSNode addNode(ECSNode node) {
         // TODO
-        return false;
+        nodes.put(node.getNodeHashVal(), node);
+        ECSNode nextNode = getNextNode(node);
+        if(nextNode != null) {
+            node.setNextNodeHashValue(nextNode.getNodeHashVal());
+        }
+        ECSNode previousNode = getPreviousNode(node);
+        if(previousNode != null) {
+            transportMsg(previousNode, node, node.getNodeHashVal());
+            previousNode.setNextNodeHashValue(node.getNodeHashVal());
+        }
+        return node;
     }
 
     @Override
-    public IECSNode addNode(String cacheStrategy, int cacheSize) {
+    public boolean removeNode(ECSNode node) {
         // TODO
-        return null;
+        ECSNode nextNode = getNextNode(node);
+        ECSNode previousNode = getPreviousNode(node);
+        if(nextNode != null && previousNode != null) {
+            transportMsg(node, previousNode, node.getNodeHashVal());
+            previousNode.setNextNodeHashValue(nextNode.getNextNodeHashValue());
+        }
+        nodes.remove(node.getNodeHashVal());
+        return true;
+    }
+
+    private ECSNode getNextNode(ECSNode node) {
+        Map.Entry<String, ECSNode> nextEntry = nodes.higherEntry(node.getNodeHashVal());
+        ECSNode nextNode = (nextEntry != null)? nextEntry.getValue() : null;
+        if (nextNode == null) {
+            nextNode = nodes.firstEntry().getValue(); // node may cross the ring
+        }
+        if(nextNode == node) { // can be no next node
+            return null;
+        }
+        return nextNode;
+    }
+
+    private ECSNode getPreviousNode (ECSNode node) {
+        Map.Entry<String, ECSNode> previousEntry = nodes.lowerEntry(node.getNodeHashVal());
+        ECSNode previousNode = (previousEntry != null)? previousEntry.getValue() : null;
+        if (previousNode == null) {
+            previousNode = nodes.lastEntry().getValue(); // node may cross the ring
+        }
+        if(previousNode == node) { // can be no previous node
+            return null;
+        }
+        return previousNode;
+    }
+
+    public ECSNode getResponsibleNode(String key) {
+        String hash = HashHelper.toMD5Hash(key);
+        Map.Entry<String, ECSNode> entry = nodes.floorEntry(key);
+        ECSNode node = (entry != null)? entry.getValue() : null;
+        if(node == null) {
+            node = nodes.lastEntry().getValue();
+        }
+        return node;
+    }
+
+    // TODO: transfer message
+    private void transportMsg(ECSNode senderNode, ECSNode receiverNode, String rangeFrom) {
+        // in concept: applying server_write_lock on sender and receiver, must rely on KVServer impl
+//        lock(senderNode);
+//        lock(receiverNode);
+        String message = "transfer data to <receiverNode> for data start from hash value <rangeFrom>";
+        senderNode.sendMsg(message);
+    }
+
+//    private void lock(ECSNode node) {
+//        // TODO: apply server_write_lock
+//        System.out.println(node.getNodeName() + " is locked.");
+//    }
+
+    @Override
+    public Map<String, ECSNode> getNodes() {
+        return nodes;
     }
 
     @Override
-    public Collection<IECSNode> addNodes(int count, String cacheStrategy, int cacheSize) {
-        // TODO
-        return null;
+    public ECSNode getNodeByKey(String Key) {
+        return nodes.get(Key);
     }
 
-    @Override
-    public Collection<IECSNode> setupNodes(int count, String cacheStrategy, int cacheSize) {
-        // TODO
-        return null;
+    public static void printHelpCLI() {
+        System.out.println("List of command line parameters: ");
+        System.out.println("-p\t\tSets the port of the server");
+        System.out.println("-a\t\tWhich address the server should listen to, set the default to localhost");
+        System.out.println("-l\t\tRelative path of the logfile, e.g., “echo.log”, set the default to be current directory");
+        System.out.println("-ll\t\tLoglevel, e.g., INFO, ALL, …, set the default to be ALL");
+        System.out.println("-h\t\tDisplay the help");
     }
-
-    @Override
-    public boolean awaitNodes(int count, int timeout) throws Exception {
-        // TODO
-        return false;
-    }
-
-    @Override
-    public boolean removeNodes(Collection<String> nodeNames) {
-        // TODO
-        return false;
-    }
-
-    @Override
-    public Map<String, IECSNode> getNodes() {
-        // TODO
-        return null;
-    }
-
-    @Override
-    public IECSNode getNodeByKey(String Key) {
-        // TODO
-        return null;
-    }
-
     public static void main(String[] args) {
-        // TODO
+        String logdir = "logs/ECSClient.log";
+        Level loglevel = Level.OFF;
+        for (int i = 0; i < args.length; i++) {
+            String key = args[i];
+            if(key.equals("-a")) {
+                i++;
+                try {
+                    bindAddr = InetAddress.getByName(args[i]);
+                } catch (UnknownHostException e) {
+                    throw new RuntimeException("You have entered an invalid address! Try another address");
+                }
+            }
+            else if(key.equals("-p")) {
+                i++;
+                int p;
+                try {
+                    p = Integer.parseInt(args[i]);
+                } catch (NumberFormatException e) {
+                    throw new RuntimeException("You have entered an invalid port number! Try another port number");
+                }
+                if (p < 1024) {
+                    System.out.println("You have entered an invalid port number! Try another port number" +
+                            " (Note: The port number has to be larger than 1024)");
+                    System.exit(1);
+                }
+                port = p;
+            }
+            else if(args[i].equals("-l")) {
+                i++;
+                logdir = args[i];
+            }
+            else if(args[i].equals("ll")) {
+                i++;
+                loglevel = Level.toLevel(args[i]);
+            }
+            else if(args[i].equals("-h")) {
+                printHelpCLI();
+            }
+        }
+        try {
+            // Initialize Log4j
+            new LogSetup(logdir, loglevel); // Log to both console and file
+            logger.info("Log4j initialized successfully.");
+        } catch (IOException e) {
+            System.out.println("Error! Unable to initialize logger!");
+            e.printStackTrace();
+        }
+
+        ECSClient ECS = new ECSClient();
+        ECS.start();
+
+        // possible to add some available command but not necessary
+//        String cmd = "";
+//        while(!cmd.equals("quit")) {
+//            System.out.print("ECS> ");
+//            Scanner sc = new Scanner(System.in);
+//            cmd = sc.next();
+//            executeCmd();
+//        }
     }
+
+//    private static void executeCmd() {
+//        printHelpCmd();
+//    }
+//
+//    private static void printHelpCmd() {
+//        System.out.println("List of commands available: ");
+//        System.out.println("list\tlist out the servers available");
+//        System.out.println("add <name> <port> <cacheStrategy> <cacheSize>");
+//        System.out.println("transfer <from> <to> ");
+//    }
 }
