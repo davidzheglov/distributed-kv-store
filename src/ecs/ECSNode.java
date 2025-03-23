@@ -69,7 +69,7 @@ public class ECSNode extends Thread implements IECSNode {
     }
 
     public void setNextNodeHashValue(String nextNodeHashValue) {
-        this.nextNodeHashValue = new BigInteger(nextNodeHashValue).subtract(BigInteger.ONE).toString();
+        this.nextNodeHashValue = new BigInteger(nextNodeHashValue).subtract(BigInteger.ONE).toString(); // Didnt check the actual length the BigInteger will do, it could lead to some conversion issue
     }
 
     @Override

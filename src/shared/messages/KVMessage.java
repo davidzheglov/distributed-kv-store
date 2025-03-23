@@ -12,6 +12,15 @@ public interface KVMessage {
 		PUT_ERROR, 		/* Put - request not successful */
 		DELETE_SUCCESS, /* Delete - request successful */
 		DELETE_ERROR, 	/* Delete - request successful */
+		SERVER_NOT_RESPONSIBLE, /* reply to the client when the server
+		is not responsible for the key requested */
+		SERVER_WRITE_LOCK, /*  indicates that the storage server is currently
+		blocked for write requests due to reallocation of data in case of
+		joining or leaving storage servers. However, a server can still serve read requests.*/
+		SERVER_STOPPED, /*indicates that currently no requests are processed
+		by the server since the whole storage service is initializing.
+		Hence, from the client’s perspective, the storage server is stopped for serving requests */
+		KEYRANGE_SUCCESS, /* returns the ranges and their corresponding KVServers*/
 		FAILED
 	}
 
