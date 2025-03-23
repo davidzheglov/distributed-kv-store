@@ -36,7 +36,7 @@ public class KVClient implements IKVClient {
                 this.handleCommand(cmdLine);
             } catch (IOException e) {
                 stop = true;
-                printError("CLI does not respond - Application terminated ");
+                logger.fatal("CLI does not respond - Application terminated ", e);
             }
         }
     }
@@ -56,7 +56,7 @@ public class KVClient implements IKVClient {
                     port = Integer.parseInt(tokens[2]);
                     newConnection(hostname, port);
                 } catch (NumberFormatException nfe) {
-                    printError("No valid address. Port must be a number!");
+                    printError("No valid address. Port must be a positive integer!");
                     logger.info("Unable to parse argument <port>", nfe);
                 } catch (UnknownHostException e) {
                     printError("Unknown Host!");

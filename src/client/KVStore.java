@@ -21,7 +21,6 @@ public class KVStore implements KVCommInterface, Runnable {
 	private InputStream in;
 	private Set<KVClient> interfaces;
 	private boolean running;
-	private BlockingQueue<KVMessage> responseQueue; // Queue for server responses
 
 	public KVStore(String address, int port) {
 		this.address = address;
@@ -59,9 +58,8 @@ public class KVStore implements KVCommInterface, Runnable {
 				responseQueue.put(response);
 
 				// Notify all registered clients
-				for (KVClient client : interfaces) {
-					client.handleMessage(response);
-				}
+				notifyClients(response);
+
 			} catch (IOException e) {
 				if (isRunning()) {
 					logger.error("Connection lost!", e);
@@ -78,6 +76,12 @@ public class KVStore implements KVCommInterface, Runnable {
 			} catch (InterruptedException e) {
 				logger.error("Interrupted while waiting to add response to queue!", e);
 			}
+		}
+	}
+
+	public void notifyClients(KVMessage response) {
+		for (KVClient client : interfaces) {
+			client.handleMessage(response);
 		}
 	}
 
@@ -166,5 +170,19 @@ public class KVStore implements KVCommInterface, Runnable {
 		}
 	}
 
-	// Update metadata in client
+	class ResponseHandler {
+		private BlockingQueue<KVMessage> responseQueue; // Queue for server responses
+
+		private void handleResponse(KVMessage response) {
+			if (response.getStatus() == SERVER_NOT_RESPONSIBLE) {
+				logger.info("Server not responsible for key", );
+
+			}
+			responseQueue.put(response);
+		}
+
+		public KVMessage getResponse() {
+			return response;
+		}
+	}
 }
