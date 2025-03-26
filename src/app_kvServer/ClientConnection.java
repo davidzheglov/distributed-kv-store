@@ -148,6 +148,8 @@ public class ClientConnection implements Runnable, Serializable {
                 ECSMessage metadata = null;
                 try {
                     metadata = kvServer.getECS().requestMetadata();
+//                    System.out.println(metadata.getMessageType());
+//                    System.out.println(metadata.getDetails());
                 } catch (IOException e) {
                     logger.error("Fail to request for Metadata from server: ", e);
                     return new KVMessageImpl(KVMessage.StatusType.FAILED, null, "Server Side Error");

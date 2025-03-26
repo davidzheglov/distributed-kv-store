@@ -52,6 +52,7 @@ public class ECSConnection extends Thread{
             try {
                 ECSMessage msg = ECSMessage.fromInputStream(inputStream);
                 if (msg != null) {
+                    logger.debug("ECSConnection: put msg "+msg.getMessageType()+" into responseQueue");
                     responseQueue.put(msg);
                     handleMsg(msg);
                 }
@@ -91,32 +92,42 @@ public class ECSConnection extends Thread{
                 logger.info("ECSConnection: Keyrange updated: " +  server.getPrevNodeHashValue() + ":" + server.getHashValue());
                 success();
                 responseQueue.take();
+                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
                 break;
             case TRANSFER:
-
                 server.transfer(server.getPrevNodeHashValue(), msg.getRangeTo(), msg.getDestinationServer());
                 logger.info("ECSConnection: Initiating transfer of data to "+msg.getDestinationServer());
                 responseQueue.take();
+                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
+
                 break;
             case LOCK:
                 server.lock();
                 responseQueue.take();
+                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
+
                 break;
             case UNLOCK:
                 server.unlock();
                 responseQueue.take();
+                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
+
                 break;
             case KEYRANGE_SUCCESS:
                 break;
             case SETUP_INCOMING:
                 handleSetup();
                 responseQueue.take();
+                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
+
                 break;
             case CLOSE_CONFIRM:
                 break;
 
             default:
                 responseQueue.take();
+                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
+
                 logger.error("ECSConnection: Received unknown message type: "+ messageType);
         }
     }
@@ -145,7 +156,9 @@ public class ECSConnection extends Thread{
         String msg = "CLOSE";
         sendMsg(msg);
         try {
-            responseQueue.take();
+            ECSMessage response = responseQueue.take();
+            logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
+
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
@@ -155,7 +168,12 @@ public class ECSConnection extends Thread{
         String msg = "KEYRANGE";
         sendMsg(msg);
         try {
-            return responseQueue.take();
+            ECSMessage response = responseQueue.take();
+            logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
+
+            System.out.println(response.getMessageType());
+            System.out.println(response.getDetails());
+            return response;
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
