@@ -231,6 +231,7 @@ public class KVServer extends Thread implements IKVServer {
 	}
 
 	public void transfer(String rangeFrom, String rangeTo, String dest) {
+		ECS.transferComplete();
 		List<String> kvTriples = dbDriver.findKeyWithHash(rangeFrom, rangeTo);
 		// we need to get the dest
 		// String dest = receiverNode.getNodeHost()+":"+receiverNode.getNodePort();
@@ -258,16 +259,16 @@ public class KVServer extends Thread implements IKVServer {
             }
         }
 
-        ECS.transferComplete();
+        //ECS.transferComplete();
         logger.info("KVServer: Transfer complete");
 	}
 
 	// this is when the server is catching the incoming data
 	public void receiveTransfer (){
 		incomingTransfer = new IncomingTransfer(this);
-
 	}
 	public void storeTransferred(List<String> receivedData) {
+		ECS.transferComplete();
 		for (String received : receivedData) {
 			String[] tokens = received.split(",");
 			String key = tokens[1];
@@ -281,7 +282,7 @@ public class KVServer extends Thread implements IKVServer {
 			}
         }
 		incomingTransfer.setRunning(false);
-		ECS.transferComplete();
+		//ECS.transferComplete();
 	}
 
 	public ECSConnection getECS() {
