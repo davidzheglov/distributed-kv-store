@@ -14,6 +14,7 @@ public interface IECSMessage {
         KEYRANGE_SUCCESS, //ecs sent the key range to the server
         SETUP_INCOMING,
 
+        CLOSE_CONFIRM,      // Permit server to close down
 
         // Responses from KVServer to ECS
         SUCCESS,            // Command executed successfully

@@ -1,6 +1,8 @@
 package ecs;
 
 import app_kvECS.ECSClient;
+import logger.LogSetup;
+import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import shared.HashHelper;
 import shared.messages.ECSMessage;
@@ -13,6 +15,8 @@ import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.UnknownHostException;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -32,8 +36,8 @@ public class ECSNode extends Thread implements IECSNode {
     private IECSMessage.Status_ECS_Type response;
 
     private ReentrantLock lock = new ReentrantLock();
-    private Condition initializing = lock.newCondition();
-    private Condition transferring = lock.newCondition();
+//    private Condition initializing = lock.newCondition();
+//    private Condition transferring = lock.newCondition();
     private Condition computing = lock.newCondition();
     private boolean computeHash = true;
 
@@ -48,6 +52,7 @@ public class ECSNode extends Thread implements IECSNode {
         }
         this.start();
         lock.lock();
+        logger.debug(Thread.currentThread()+": ECSNode() is holding the lock in ECSNode");
         while(computeHash) {
             try {
                 computing.await();
@@ -56,6 +61,7 @@ public class ECSNode extends Thread implements IECSNode {
             }
         }
         lock.unlock();
+        logger.debug(Thread.currentThread()+": ECSNode() releases the lock in ECSNode");
     }
 
     @Override
@@ -111,7 +117,9 @@ public class ECSNode extends Thread implements IECSNode {
             try {
                 msg = ECSMessage.fromInputStream(is);
                 receiveMsg = true;
-                if(msg != null) response = handleMsg(msg);
+                if(msg != null) {
+                    handleMsg(msg);
+                }
             } catch (IOException e) {
 //                logger.error("Fail to receive message: ", e);
             }
@@ -169,6 +177,7 @@ public class ECSNode extends Thread implements IECSNode {
 
     private IECSMessage.Status_ECS_Type handleMsg(ECSMessage msg) {
         lock.lock();
+        logger.debug(Thread.currentThread()+": handleMsg() is holding the lock in ECSNode");
         IECSMessage.Status_ECS_Type messageType = msg.getMessageType();
         logger.info("ECSNode: Received MessageType: "+messageType);
         switch (messageType) {
@@ -177,16 +186,17 @@ public class ECSNode extends Thread implements IECSNode {
             case SERVER_UNLOCKED:
             case SERVER_STOPPED:
 //            case METADATA_UPDATED:
-                initializing.signal();
+//                initializing.signal();
                 break;
             // unlock
             case TRANSFER_COMPLETE:
-                transferring.signal();
+//                transferring.signal();
                 unlock();
                 break;
             case CLOSE:
                 receiveMsg = false;
                 ECS.removeNode(this);
+                closeConfirm();
                 break;
             case FAILURE:
                 receiveMsg = false;
@@ -215,7 +225,7 @@ public class ECSNode extends Thread implements IECSNode {
                 logger.error("ECSNode: Received unknown message type: "+ messageType);
         }
         lock.unlock();
-
+        logger.debug(Thread.currentThread()+": handleMsg() releases the lock in ECSNode");
         return messageType;
     }
 
@@ -229,34 +239,38 @@ public class ECSNode extends Thread implements IECSNode {
     }
 
     public void init() {
-        lock.lock();
+//        lock.lock();
+//        logger.debug(Thread.currentThread()+": init() is holding the lock in ECSNode");
         String msg = "INIT " + hashValue + " " + prevNodeHashValue;
         sendMsg(msg);
-        try {
-            while(!receiveMsg && (response != IECSMessage.Status_ECS_Type.SUCCESS)) {
-                initializing.await(); // block until initialize success
-            }
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        }
-        receiveMsg = false;
-        lock.unlock();
+//        try {
+//            while(!receiveMsg && (response != IECSMessage.Status_ECS_Type.SUCCESS)) {
+//                initializing.await(); // block until initialize success
+//            }
+//        } catch (InterruptedException e) {
+//            throw new RuntimeException(e);
+//        }
+//        receiveMsg = false;
+//        lock.unlock();
+//        logger.debug(Thread.currentThread()+": init() releases the lock in ECSNode");
     }
 
     public void transfer(String rangeTo, String dest) {
-        lock.lock();
+//        lock.lock();
+//        logger.debug(Thread.currentThread()+": transfer() is holding the lock in ECSNode");
         String msg = "TRANSFER " + rangeTo + " " + dest; // transfer data from some hash to the end (eg 0x1230 to the end(0x1234)) to destination server
         sendMsg(msg);
-        try {
-            while(!receiveMsg && (response != IECSMessage.Status_ECS_Type.TRANSFER_COMPLETE)) {
-                transferring.await(); // block until transfer complete
-            }
-            logger.info("ECSNode: TRANSFER_COMPLETE acknowledged");
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        }
-        receiveMsg = false;
-        lock.unlock();
+//        try {
+//            while(!receiveMsg && (response != IECSMessage.Status_ECS_Type.TRANSFER_COMPLETE)) {
+//                transferring.await(); // block until transfer complete
+//            }
+//            logger.info("ECSNode: TRANSFER_COMPLETE acknowledged");
+//        } catch (InterruptedException e) {
+//            throw new RuntimeException(e);
+//        }
+//        receiveMsg = false;
+//        lock.unlock();
+//        logger.debug(Thread.currentThread()+": transfer() releases the lock in ECSNode");
     }
 
 //    public void updateMetadata(String metadata) {
@@ -276,6 +290,11 @@ public class ECSNode extends Thread implements IECSNode {
 
     public void unlock() {
         String msg = "UNLOCK";
+        sendMsg(msg);
+    }
+
+    public void closeConfirm() {
+        String msg = "CLOSE_CONFIRM";
         sendMsg(msg);
     }
 }

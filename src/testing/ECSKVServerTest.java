@@ -27,30 +27,30 @@ public class ECSKVServerTest extends TestCase {
     @Test
     public void testInitialize() throws InterruptedException {
         KVServer server = new KVServer(50000, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         assert(server.getHashValue() != null);
         server.close();
     }
     @Test
     public void testAddRemoveNode() throws InterruptedException {
         KVServer server1 = new KVServer(50000, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server2 = new KVServer(50001, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server3 = new KVServer(50002, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server4 = new KVServer(50003, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server5 = new KVServer(50004, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         server1.close();
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         server2.close();
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         server3.close();
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         server4.close();
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         server5.close();
     }
     // Test DataTransfer
@@ -67,7 +67,7 @@ public class ECSKVServerTest extends TestCase {
     @Test
     public void testWriteLock() throws Exception {
         KVServer server1 = new KVServer(50000, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         server1.lock(); // mimic the situation when the server is locked
         KVStore client1 = new KVStore("localhost", 50000);
         client1.connect();
@@ -78,9 +78,9 @@ public class ECSKVServerTest extends TestCase {
     @Test
     public void testServerNotResponsible() throws Exception {
         KVServer server1 = new KVServer(50000, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server2 = new KVServer(50001, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         if(server1.isInRange("foo")) {
             KVStore client1 = new KVStore("localhost", 50001);
             client1.connect();
@@ -98,18 +98,17 @@ public class ECSKVServerTest extends TestCase {
     }
 
     @Test
-    public void
-    testGetKeyRange() throws Exception {
+    public void testGetKeyRange() throws Exception {
         KVServer server1 = new KVServer(50000, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server2 = new KVServer(50001, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server3 = new KVServer(50002, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server4 = new KVServer(50003, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server5 = new KVServer(50004, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVStore client1 = new KVStore("localhost", 50001);
         client1.connect();
         KVMessageImpl response = (KVMessageImpl) client1.requestKeyRange();
@@ -126,20 +125,22 @@ public class ECSKVServerTest extends TestCase {
     @Test
     public void testShutdown() throws Exception {
         KVServer server1 = new KVServer(50000, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         KVServer server2 = new KVServer(50001, 10, "FIFO");
-        Thread.sleep(1000);
+        Thread.sleep(2000);
         if(server1.isInRange("foo")) {
             KVStore client1 = new KVStore("localhost", 50001);
             client1.connect();
             assert(client1.put("foo", "bar").getStatus() == KVMessage.StatusType.SERVER_NOT_RESPONSIBLE);
             client1.disconnect();
             server2.kill();
+            Thread.sleep(2000);
             KVStore client2 = new KVStore("localhost", 50000);
             client2.connect();
             assert(client2.get("foo").getStatus() == KVMessage.StatusType.GET_ERROR);
             client2.disconnect();
             server1.close();
+            Thread.sleep(2000);
         }
         else if(server2.isInRange("foo")) {
             KVStore client1 = new KVStore("localhost", 50000);
@@ -147,11 +148,13 @@ public class ECSKVServerTest extends TestCase {
             assert(client1.put("foo", "bar").getStatus() == KVMessage.StatusType.SERVER_NOT_RESPONSIBLE);
             client1.disconnect();
             server1.kill();
+            Thread.sleep(2000);
             KVStore client2 = new KVStore("localhost", 50001);
             client2.connect();
             assert(client2.get("foo").getStatus() == KVMessage.StatusType.GET_ERROR);
             client2.disconnect();
             server2.close();
+            Thread.sleep(2000);
         }
     }
 }

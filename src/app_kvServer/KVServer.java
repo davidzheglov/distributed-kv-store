@@ -4,6 +4,8 @@ import logger.LogSetup;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import shared.HashHelper;
+import shared.messages.ECSMessage;
+import shared.messages.IECSMessage;
 
 import java.io.*;
 import java.math.BigInteger;
@@ -112,8 +114,10 @@ public class KVServer extends Thread implements IKVServer {
 			return true;
 		}
 		//edge case: prevNode>curNode>key
-		else if(rangeFrom.compareTo(rangeTo) == 1 && rangeTo.compareTo(hash) == 1) {
-			return true;
+		else if(rangeFrom.compareTo(rangeTo) == 1) {
+			if(hash.compareTo(rangeFrom) == 1 || hash.compareTo(rangeTo) == -1){
+				return true;
+			}
 		}
 		return false;
 	}
@@ -291,6 +295,8 @@ public class KVServer extends Thread implements IKVServer {
 	@Override
 	// TODO simulate crash
 	public void kill() {
+		ECS.closeNotify();
+		logger.info("KVServer: going to close down");
 		running = false;
         try {
             serverSocket.close();
@@ -303,6 +309,12 @@ public class KVServer extends Thread implements IKVServer {
 	@Override
 	// TODO graceful shutdown
 	public void close() {
+		// must wait until all ECS-related cmd, such as transfer, initalize, to complete
+//		while(busy) {
+//
+//		}
+		ECS.closeNotify();
+		logger.info("KVServer: going to close down");
 		running = false;
 		dbDriver.disconnect();
 		try {

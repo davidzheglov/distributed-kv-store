@@ -77,11 +77,13 @@ public class ECSClient extends Thread implements IECSClient {
                 logger.info("ECSClient starts running");
                 Socket KVServer = ECS.accept();
                 lock.lock();
+                logger.debug(Thread.currentThread()+" : run() is holding the lock");
                 while (rehashing) {
                     connecting.await(); // block any connection until rehashing complete, can improve by blocking only part of the node but too difficult to implement
                 }
                 logger.info("Server connection to ECSClient established");
                 ECSNode node = new ECSNode(this, KVServer);
+                logger.debug(Thread.currentThread()+" : run() released the lock");
                 lock.unlock();
                 addNode(node);
             } catch (IOException e) {
@@ -95,6 +97,7 @@ public class ECSClient extends Thread implements IECSClient {
     @Override
     public ECSNode addNode(ECSNode node) {
         lock.lock();
+        logger.debug(Thread.currentThread()+" : addNode() is holding the lock");
         rehashing = true;
         nodes.put(node.getNodeHashVal(), node);
         ECSNode nextNode = getNextNode(node);
@@ -111,12 +114,15 @@ public class ECSClient extends Thread implements IECSClient {
         rehashing = false;
         connecting.signal();
         lock.unlock();
+        logger.info("ECSClient: node "+node.getNodeName()+" added");
+        logger.debug(Thread.currentThread()+" : addNode() released the lock");
         return node;
     }
 
     @Override
     public boolean removeNode(ECSNode node) {
         lock.lock();
+        logger.debug(Thread.currentThread()+" : removeNode() is holding the lock");
         rehashing = true;
         ECSNode nextNode = getNextNode(node);
         ECSNode previousNode = getPreviousNode(node);
@@ -129,6 +135,8 @@ public class ECSClient extends Thread implements IECSClient {
         rehashing = false;
         connecting.signal();
         lock.unlock();
+        logger.info("ECSClient: node "+node.getNodeName()+" removed");
+        logger.debug(Thread.currentThread()+" : removeNode() released the lock");
         return true;
     }
 
@@ -203,6 +211,7 @@ public class ECSClient extends Thread implements IECSClient {
                 node.close();
             }
         });
+        nodes.clear();
         logger.info("ECSNodes closed");
     }
 

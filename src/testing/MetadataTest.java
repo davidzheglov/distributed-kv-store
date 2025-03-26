@@ -10,6 +10,7 @@ import static org.junit.Assert.*;
 
 import java.io.*;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 
 
 public class MetadataTest {
@@ -24,7 +25,7 @@ public class MetadataTest {
 
     @Before
     public void setUp() {
-        filePath = Path.of("metadata.txt");
+        filePath = Paths.get("metadata.txt");
         file = new File(filePath.toString());
         try {
             file.createNewFile();

@@ -21,7 +21,7 @@ public class KVStore implements KVCommInterface, Runnable {
 	private InputStream in;
 	private Set<KVClient> interfaces;
 	private boolean running;
-
+	private BlockingQueue<KVMessage> responseQueue;
 	public KVStore(String address, int port) {
 		this.address = address;
 		this.port = port;
@@ -193,22 +193,6 @@ public class KVStore implements KVCommInterface, Runnable {
 			}
 			socket = null;
 			logger.info("Connection closed!");
-		}
-	}
-
-	class ResponseHandler {
-		private BlockingQueue<KVMessage> responseQueue; // Queue for server responses
-
-		private void handleResponse(KVMessage response) {
-			if (response.getStatus() == SERVER_NOT_RESPONSIBLE) {
-				logger.info("Server not responsible for key", );
-
-			}
-			responseQueue.put(response);
-		}
-
-		public KVMessage getResponse() {
-			return response;
 		}
 	}
 }

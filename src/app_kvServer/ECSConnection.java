@@ -1,5 +1,7 @@
 package app_kvServer;
 
+import logger.LogSetup;
+import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import shared.messages.ECSMessage;
 import shared.messages.IECSMessage;
@@ -61,8 +63,6 @@ public class ECSConnection extends Thread{
 
     public void close() {
         try {
-//            closeNotify();
-            // TODO: Wait until the transfer complete
             inputStream.close();
             outputStream.close();
             ECS.close();
@@ -108,7 +108,8 @@ public class ECSConnection extends Thread{
                 break;
             case KEYRANGE_SUCCESS:
                 break;
-
+            case CLOSE_CONFIRM:
+                break;
             default:
                 responseQueue.take();
                 logger.error("ECSConnection: Received unknown message type: "+ messageType);
@@ -132,6 +133,11 @@ public class ECSConnection extends Thread{
     public void closeNotify() {
         String msg = "CLOSE";
         sendMsg(msg);
+        try {
+            responseQueue.take();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public ECSMessage requestMetadata() throws IOException {
