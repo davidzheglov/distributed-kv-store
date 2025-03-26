@@ -231,22 +231,23 @@ public class KVServer extends Thread implements IKVServer {
 	}
 
 	public void transfer(String rangeFrom, String rangeTo, String dest) {
-		ECS.transferComplete();
+//		ECS.transferComplete();
 		List<String> kvTriples = dbDriver.findKeyWithHash(rangeFrom, rangeTo);
 		// we need to get the dest
 		// String dest = receiverNode.getNodeHost()+":"+receiverNode.getNodePort();
 		String[] host_port = dest.split(":");
 		String host = host_port[0];
-		int port = Integer.parseInt(host_port[1]);
+//		int port = Integer.parseInt(host_port[1]);
 
 		//here I need to create a socket to connect to the server of interest (receiver)
-
-		serverConn = new ServerConnection(this, host, port);
+		serverConn = new ServerConnection(this, host, 12345);
 		for (String kvTriple : kvTriples) {
 			//mb synchronization is needed
 			serverConn.sendValue(kvTriple);
 		}
-
+		serverConn.sendValue("\0"); // End of message
+		serverConn.waitForAck(); // Wait for receiver to copy the data, which will be notified by breaking the connection
+		serverConn.closeConnection();
 		//Assume the transfer process end
 		// delete the data in the database
 		for (String kvTriple : kvTriples) {
@@ -258,17 +259,16 @@ public class KVServer extends Thread implements IKVServer {
                 throw new RuntimeException(e);
             }
         }
-
-        //ECS.transferComplete();
-        logger.info("KVServer: Transfer complete");
+//		logger.info("Sender: Transfer complete");
+        ECS.transferComplete();
 	}
 
 	// this is when the server is catching the incoming data
-	public void receiveTransfer (){
+	public void receiveTransfer(){
 		incomingTransfer = new IncomingTransfer(this);
 	}
 	public void storeTransferred(List<String> receivedData) {
-		ECS.transferComplete();
+//		ECS.transferComplete();
 		for (String received : receivedData) {
 			String[] tokens = received.split(",");
 			String key = tokens[1];
@@ -281,8 +281,9 @@ public class KVServer extends Thread implements IKVServer {
 				}
 			}
         }
-		incomingTransfer.setRunning(false);
-		//ECS.transferComplete();
+//		incomingTransfer.setRunning(false);
+//		logger.info("Receiver: Transfer complete");
+//		ECS.transferComplete();
 	}
 
 	public ECSConnection getECS() {

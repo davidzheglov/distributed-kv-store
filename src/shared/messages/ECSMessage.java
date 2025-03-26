@@ -166,8 +166,8 @@ public class ECSMessage implements IECSMessage {
         switch (messageType) {
             case INIT:
 //            case UPDATE_METADATA:
-                if (hashValue != null) {
-                    sb.append(" ").append(hashValue);
+                if (hashValue != null && prevNodeHashValue != null) {
+                    sb.append(" ").append(hashValue).append(" ").append(prevNodeHashValue);
                 }
                 break;
             case TRANSFER:
@@ -186,6 +186,10 @@ public class ECSMessage implements IECSMessage {
                     sb.append(" ").append(errorMessage);
                 }
                 break;
+            case CONNECT:
+                if (hostName != null && hostPort != null) {
+                    sb.append(" ").append(hostName).append(" ").append(hostPort);
+                }
             default:
                 break;
         }

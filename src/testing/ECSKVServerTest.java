@@ -1,6 +1,5 @@
 package testing;
 
-import app_kvClient.KVClient;
 import app_kvECS.ECSClient;
 import app_kvServer.KVServer;
 import client.KVStore;
@@ -9,7 +8,6 @@ import org.apache.log4j.Level;
 import org.junit.Test;
 
 import junit.framework.TestCase;
-import shared.messages.ECSMessage;
 import shared.messages.KVMessage;
 import shared.messages.KVMessageImpl;
 
@@ -17,9 +15,10 @@ import java.io.IOException;
 
 public class ECSKVServerTest extends TestCase {
     // Test INIT
+    static ECSClient EcsClient;
     static {
         try {
-            ECSClient client = new ECSClient(8080);
+            EcsClient = new ECSClient(8080);
             new LogSetup("logs/testing/ECSKVServerTest.log", Level.ALL);
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -33,26 +32,41 @@ public class ECSKVServerTest extends TestCase {
         server.close();
     }
     @Test
-    public void testAddRemoveNode() throws InterruptedException {
+    public void testAddRemoveNode1() throws InterruptedException {
         KVServer server1 = new KVServer(50000, 10, "FIFO");
         Thread.sleep(2000);
         KVServer server2 = new KVServer(50001, 10, "FIFO");
         Thread.sleep(2000);
         KVServer server3 = new KVServer(50002, 10, "FIFO");
         Thread.sleep(2000);
-        KVServer server4 = new KVServer(50003, 10, "FIFO");
-        Thread.sleep(2000);
-        KVServer server5 = new KVServer(50004, 10, "FIFO");
-        Thread.sleep(2000);
         server1.close();
         Thread.sleep(2000);
         server2.close();
         Thread.sleep(2000);
         server3.close();
+    }
+    @Test
+    public void testAddRemoveNode2() throws InterruptedException {
+        KVServer server1 = new KVServer(50000, 10, "FIFO");
+        Thread.sleep(2000);
+        KVServer server2 = new KVServer(50001, 10, "FIFO");
+        Thread.sleep(2000);
+        KVServer server3 = new KVServer(50002, 10, "FIFO");
+        Thread.sleep(2000);
+        server2.close();
+        Thread.sleep(2000);
+        KVServer server4 = new KVServer(50001, 10, "FIFO");
+        Thread.sleep(2000);
+        server3.close();
+        Thread.sleep(2000);
+        KVServer server5 = new KVServer(50002, 10, "FIFO");
         Thread.sleep(2000);
         server4.close();
         Thread.sleep(2000);
         server5.close();
+        Thread.sleep(2000);
+        server1.close();
+        Thread.sleep(2000);
     }
     // Test DataTransfer
     @Test
@@ -103,10 +117,22 @@ public class ECSKVServerTest extends TestCase {
     public void testGetKeyRange() throws Exception {
         KVServer server1 = new KVServer(50000, 10, "FIFO");
         Thread.sleep(2000);
+        assert(EcsClient.getNodeByKey(server1.getHashValue()).getBlockingQueue().isEmpty());
+        assert(server1.getECS().getResponseQueue().isEmpty());
         KVServer server2 = new KVServer(50001, 10, "FIFO");
         Thread.sleep(2000);
+        assert(EcsClient.getNodeByKey(server1.getHashValue()).getBlockingQueue().isEmpty());
+        assert(server1.getECS().getResponseQueue().isEmpty());
+        assert(EcsClient.getNodeByKey(server2.getHashValue()).getBlockingQueue().isEmpty());
+        assert(server2.getECS().getResponseQueue().isEmpty());
         KVServer server3 = new KVServer(50002, 10, "FIFO");
         Thread.sleep(2000);
+        assert(EcsClient.getNodeByKey(server1.getHashValue()).getBlockingQueue().isEmpty());
+        assert(server1.getECS().getResponseQueue().isEmpty());
+        assert(EcsClient.getNodeByKey(server2.getHashValue()).getBlockingQueue().isEmpty());
+        assert(server2.getECS().getResponseQueue().isEmpty());
+//        assert(EcsClient.getNodeByKey(server3.getHashValue()).getBlockingQueue().isEmpty());
+        assert(server3.getECS().getResponseQueue().isEmpty());
         KVServer server4 = new KVServer(50003, 10, "FIFO");
         Thread.sleep(2000);
         KVServer server5 = new KVServer(50004, 10, "FIFO");
@@ -114,8 +140,7 @@ public class ECSKVServerTest extends TestCase {
         KVStore client1 = new KVStore("localhost", 50001);
         client1.connect();
         KVMessageImpl response = (KVMessageImpl) client1.requestKeyRange();
-        System.out.println(response);
-        assert(response.getStatus() == KVMessage.StatusType.KEYRANGE_SUCCESS); //TODO: Accept KEYRANGE, which could be larger than buffer
+        assert(response.getStatus() == KVMessage.StatusType.KEYRANGE_SUCCESS);
         System.out.println("Client receives response: "+response);
         client1.disconnect();
         server1.close();

@@ -9,7 +9,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.List;
 
-public class ServerConnection extends Thread implements Runnable {
+public class ServerConnection {
     private OutputStream out;
     private InputStream in;
     private final static Logger logger = Logger.getRootLogger();
@@ -36,36 +36,45 @@ public class ServerConnection extends Thread implements Runnable {
         catch (Exception e) {
             logger.error(e);
         }
-        this.start();
+//        this.start();
     }
-
-
-    @Override
-    public void run() {
-
-        while (running) {
-            byte[] ack = new byte[3];
-            int bytesRead = 0;
-            try {
-                bytesRead = in.read(ack);
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
-            if (bytesRead != 3 || !"ACK".equals(new String(ack))) {
-                try {
-                    throw new IOException("Transfer acknowledgement failed");
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
-            } else if ("ACK".equals(new String(ack))) {
-                running = false;
-            }
+    public void waitForAck() {
+        try {
+            in.read(); // Block until the receiver close the connection
+        } catch (IOException e) {
+            throw new RuntimeException(e);
         }
-        closeConnection();
-
     }
 
-    private void closeConnection() {
+//    @Override
+//    public void run() {
+//        try {
+//            in.read(); // block until the input stream closed
+//        } catch (IOException e) {
+//        }
+//        while (running) {
+//            byte[] ack = new byte[3];
+//            int bytesRead = 0;
+//            try {
+//                bytesRead = in.read(ack);
+//            } catch (IOException e) {
+//                throw new RuntimeException(e);
+//            }
+//            if (bytesRead != 3 || !"ACK".equals(new String(ack))) {
+//                try {
+//                    throw new IOException("Transfer acknowledgement failed");
+//                } catch (IOException e) {
+//                    throw new RuntimeException(e);
+//                }
+//            } else if ("ACK".equals(new String(ack))) {
+//                running = false;
+//            }
+//        }
+//        closeConnection();
+//    }
+
+    public void closeConnection() {
+        running = false;
         try {
             if (out != null) {
                 out.close(); // Closes output stream

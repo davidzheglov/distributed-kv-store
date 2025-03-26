@@ -17,11 +17,11 @@ public class IncomingTransfer extends Thread implements Runnable {
     private Socket sendingSocket;
     private KVServer kvServer;
     private final static Logger logger = Logger.getRootLogger();
-    private final static int TRANSFER_PORT = 8081;
+    private final static int TRANSFER_PORT = 12345; //Must use this port, and this port must not be used by others
     private static InetAddress address;
     private boolean running = false;
     private OutputStream out;
-    //private InputStream in;
+    private InputStream in;
 
 
 
@@ -32,7 +32,6 @@ public class IncomingTransfer extends Thread implements Runnable {
         } catch (UnknownHostException e) {
             throw new RuntimeException(e);
         }
-
         try {
             receivingSocket = new ServerSocket(TRANSFER_PORT, 50, address);
             logger.info("Incoming transfer socket created");
@@ -43,25 +42,25 @@ public class IncomingTransfer extends Thread implements Runnable {
     }
     public void run() {
         running = true;
-        while (running) {
+        try {
+            sendingSocket = receivingSocket.accept();
+            logger.info("Transfer connection established from: "
+                    + sendingSocket.getRemoteSocketAddress());
+            out = sendingSocket.getOutputStream();
+            in = sendingSocket.getInputStream();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+//        while (running) {
             try {
-                sendingSocket = receivingSocket.accept();
-                logger.info("Transfer connection established from: "
-                        + sendingSocket.getRemoteSocketAddress());
-                out = sendingSocket.getOutputStream();
-                //in = sendingSocket.getInputStream();
                 List<String> receivedData = receiveTransferData();
                 kvServer.storeTransferred(receivedData);
-
             } catch (IOException e) {
                 throw new RuntimeException(e);
             } finally {
                 closeConnection();
             }
-
-        }
-
-
+//        }
     }
 
     public boolean isRunning() {
@@ -77,10 +76,9 @@ public class IncomingTransfer extends Thread implements Runnable {
         StringBuilder currentTriple = new StringBuilder();
         int data;
 
-        try (InputStream in = sendingSocket.getInputStream()) {
-            while ((data = in.read()) != -1) {
+        try {
+            while ((data = in.read()) != 0) {
                 char c = (char) data;
-
                 // Check for triple delimiter
                 if (c == ';') {
                     kvTriples.add(currentTriple.toString());
@@ -94,20 +92,22 @@ public class IncomingTransfer extends Thread implements Runnable {
                     throw new IOException("Triple size exceeds limit");
                 }
             }
-
             // Send acknowledgement
-            out.write("ACK".getBytes());
+            out.write("\0".getBytes());
+        } catch (Exception e) {
+            throw new RuntimeException(e);
         }
-
         return kvTriples;
     }
     private void closeConnection() {
+        running = false;
         try {
             if (sendingSocket != null) sendingSocket.close();
+            if (receivingSocket != null) receivingSocket.close();
+            if (out != null) out.close();
+            if (in != null) in.close();
         } catch (IOException e) {
             logger.warn("Error closing transfer socket", e);
         }
     }
-
-
 }
