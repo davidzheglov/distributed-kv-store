@@ -1,6 +1,7 @@
 package app_kvServer;
 
 import org.apache.log4j.Logger;
+import shared.messages.ECSMessage;
 import shared.messages.KVMessage;
 import shared.messages.KVMessageImpl;
 
@@ -67,12 +68,20 @@ public class ClientConnection implements Runnable, Serializable {
     public KVMessage processMessage(KVMessage message) {
         String key = message.getKey();
         String value = message.getValue();
+        if (!kvServer.isServerOpened())
+        {
+            return new KVMessageImpl(KVMessage.StatusType.SERVER_STOPPED, "Server is not opened");
+        }
         switch (message.getStatus()) {
             case GET:
                 try {
                     logger.info("Received a GET message: " + message.getStatus());
                     if(!checkKeyValid(key)) {
                         return new KVMessageImpl(KVMessage.StatusType.FAILED, "Key size exceed limit: 20 Bytes");
+                    }
+                    if (!(kvServer.isInRange(key)))
+                    {
+                        return new KVMessageImpl(KVMessage.StatusType.SERVER_NOT_RESPONSIBLE);
                     }
                     String valueStored = kvServer.getKV(key);
                     if (valueStored != null) {
@@ -87,11 +96,19 @@ public class ClientConnection implements Runnable, Serializable {
 
             case PUT:
                 logger.info("Received a PUT message: " + message.getStatus());
+                if (kvServer.isServerWriteLock())
+                {
+                    return new KVMessageImpl(KVMessage.StatusType.SERVER_WRITE_LOCK, "Server is locked for write requests");
+                }
                 if(!checkKeyValid(key)) {
                     return new KVMessageImpl(KVMessage.StatusType.FAILED, "Key size exceed limit: 20 Bytes");
                 }
                 if(!checkValueValid(value)) {
                     return new KVMessageImpl(KVMessage.StatusType.FAILED, "Value size exceed limit: 120 kBytes");
+                }
+                if (!(kvServer.isInRange(key)))
+                {
+                    return new KVMessageImpl(KVMessage.StatusType.SERVER_NOT_RESPONSIBLE);
                 }
                 boolean keyExists = kvServer.inStorage(key); // Check if the key already exists
                 if (!value.equalsIgnoreCase("null")) {
@@ -127,7 +144,15 @@ public class ClientConnection implements Runnable, Serializable {
                         return new KVMessageImpl(KVMessage.StatusType.DELETE_ERROR, key);
                     }
                 }
-
+            case KEYRANGE:
+                ECSMessage metadata = null;
+                try {
+                    metadata = kvServer.getECS().requestMetadata();
+                } catch (IOException e) {
+                    logger.error("Fail to request for Metadata from server: ", e);
+                    return new KVMessageImpl(KVMessage.StatusType.FAILED, null, "Server Side Error");
+                }
+                return new KVMessageImpl(KVMessage.StatusType.KEYRANGE_SUCCESS, null, metadata.getDetails());
             default:
                 logger.error("Received an unknown message status: " + message.getStatus());
                 return new KVMessageImpl(KVMessage.StatusType.FAILED, message.getKey(), "Unknown status");

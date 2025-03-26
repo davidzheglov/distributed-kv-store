@@ -3,22 +3,24 @@ package app_kvServer;
 import logger.LogSetup;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
+import shared.HashHelper;
 
 import java.io.*;
+import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.sql.SQLException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 public class KVServer extends Thread implements IKVServer {
 	private static Logger logger = Logger.getRootLogger();
 
-	private int port;
+	private static int port;
 	private int cacheSize;
 	private String strategy;
 	private ServerSocket serverSocket;
@@ -26,18 +28,23 @@ public class KVServer extends Thread implements IKVServer {
 	private static Path dbdir = Paths.get("src/app_kvServer");
 	private DatabaseDriver dbDriver;
 	private Cache cache;
-	private static InetAddress bindAddr;
+	private static String bindAddr = "localhost";
 
 	private Set<ClientConnection> clientConnections;
 
-    static {
-        try {
-            bindAddr = InetAddress.getByName("localhost");
-        } catch (UnknownHostException e) {
-			logger.error("Invalid bind address: ", e);
-            throw new RuntimeException(e);
-        }
-    }
+//	private TreeSet<String> metadata; // if metadata is stored in clever way, each update would only affect at most 3 elements
+//										// Or just store it as a bunch of String, actually not a bad idea as it is useless for server
+//										// Or request from ECS, such that it does not have to update all the time
+
+	private static String ECSAddr = "localhost";
+	private static int ECSPort = 8080;
+
+	private String HashValue = null;
+	private String prevNodeHashValue = null;
+
+	private ECSConnection ECS;
+	private boolean serverOpened = false;
+	private boolean serverWriteLock = false;
 
     public KVServer(int port, int cacheSize, String strategy) {
 		this.port = port;
@@ -51,6 +58,7 @@ public class KVServer extends Thread implements IKVServer {
 			logger.error("Invalid directory: ", e);
             throw new RuntimeException(e);
         }
+		ECS = new ECSConnection(this, ECSAddr, ECSPort, bindAddr, port);
 		clientConnections = new HashSet<>();
         this.start();
 	}
@@ -81,14 +89,10 @@ public class KVServer extends Thread implements IKVServer {
 
 	@Override
 	public boolean inStorage(String key) {
-		try {
-			String value = dbDriver.findKey(key);
-			if(value != null) {
-				logger.info("Retrieved key '" + key + "' from storage.");
-				return true;
-			}
-		} catch (SQLException e) {
-			logger.error("Error reading from storage: ", e);
+		String value = dbDriver.findKey(key);
+		if(value != null) {
+			logger.info("Retrieved key '" + key + "' from storage.");
+			return true;
 		}
 		return false;
 	}
@@ -98,6 +102,21 @@ public class KVServer extends Thread implements IKVServer {
 		return cache.get(key) != null;
 	}
 
+	public boolean isInRange(String key) {
+		String hashedKey = HashHelper.toMD5Hash(key);
+		BigInteger hash = new BigInteger(hashedKey, 16);
+		BigInteger rangeFrom = new BigInteger(prevNodeHashValue, 16);
+		BigInteger rangeTo = new BigInteger(HashValue, 16);
+		// ordinary case: prevNode<key<curNode
+		if(hash.compareTo(rangeFrom) == 1 && hash.compareTo(rangeTo) == -1) {
+			return true;
+		}
+		//edge case: prevNode>curNode>key
+		else if(rangeFrom.compareTo(rangeTo) == 1 && rangeTo.compareTo(hash) == 1) {
+			return true;
+		}
+		return false;
+	}
 
 	@Override
 	public String getKV(String key) throws Exception {
@@ -109,18 +128,12 @@ public class KVServer extends Thread implements IKVServer {
 		}
 
 		// Check storage
-		try {
-			value = dbDriver.findKey(key);
-			if(value != null) {
-				cache.put(key, value); // Update cache
-				logger.info("Retrieved key '" + key + "' from storage.");
-				return value;
-			}
-		} catch (SQLException e) {
-			logger.error("Error reading from storage: ", e);
-			throw new Exception("Failed to read from storage.");
+		value = dbDriver.findKey(key);
+		if(value != null) {
+			cache.put(key, value); // Update cache
+			logger.info("Retrieved key '" + key + "' from storage.");
+			return value;
 		}
-
 		logger.info("Key '" + key + "' not found.");
 		return null;
 	}
@@ -192,10 +205,68 @@ public class KVServer extends Thread implements IKVServer {
 		}
 	}
 
+	public String getPrevNodeHashValue() {
+		return prevNodeHashValue;
+	}
+
+	public void setPrevNodeHashValue(String prevNodeHashValue) {
+		this.prevNodeHashValue = prevNodeHashValue;
+	}
+
+	public String getHashValue() {
+		return HashValue;
+	}
+
+	public void setHashValue(String hashValue) {
+		HashValue = hashValue;
+	}
+
+	public void transfer(String rangeFrom, String rangeTo, String dest) {
+		List<String> kvpairs = dbDriver.findKeyWithHash(rangeFrom, rangeTo);
+		//Assume the transfer process end
+        ECS.transferComplete();
+        logger.info("KVServer: Transfer complete");
+	}
+
+	public ECSConnection getECS() {
+		return ECS;
+	}
+
+	public void closeServer() {
+		// TODO
+		serverOpened = false;
+	}
+	public boolean isServerOpened() {
+		return serverOpened;
+	}
+
+
+	public boolean isServerWriteLock() {
+		return serverWriteLock;
+	}
+
+	public void openServer() {
+		//TODO
+		serverOpened = true;
+	}
+
+	public void lock() {
+		//TODO
+		logger.info("Server locked");
+		serverWriteLock = true;
+	}
+
+	public void unlock() {
+		//TODO
+		logger.info("Server unlocked");
+		serverWriteLock = false;
+	}
+
 	@Override
 	public void run() {
 		try {
-			serverSocket = new ServerSocket(port, 50, bindAddr);
+			InetAddress inetAddress = InetAddress.getByName(bindAddr);
+			serverSocket = new ServerSocket(port, 50, inetAddress);
 			logger.info("Server started on port " + port);
 			running = true;
 
@@ -209,7 +280,7 @@ public class KVServer extends Thread implements IKVServer {
 					new Thread(clientConnection).start();
 					clientConnections.add(clientConnection);
 				} catch (IOException e) {
-					logger.error("Error accepting client connection: ", e);
+					if(!serverSocket.isClosed()) logger.error("Error accepting client connection: ", e);
 				}
 			}
 		} catch (IOException e) {
@@ -218,6 +289,7 @@ public class KVServer extends Thread implements IKVServer {
 	}
 
 	@Override
+	// TODO simulate crash
 	public void kill() {
 		running = false;
         try {
@@ -229,6 +301,7 @@ public class KVServer extends Thread implements IKVServer {
     }
 
 	@Override
+	// TODO graceful shutdown
 	public void close() {
 		running = false;
 		dbDriver.disconnect();
@@ -237,6 +310,8 @@ public class KVServer extends Thread implements IKVServer {
 				connection.setRunning(false);
 			}
 			logger.info("ClientConnection sessions closed.");
+			ECS.close();
+			logger.info("Server to ECS connection closed");
 			if (serverSocket != null) {
 				serverSocket.close();
 				logger.info("Server socket closed.");
@@ -278,7 +353,13 @@ public class KVServer extends Thread implements IKVServer {
 			}
 			else if(args[i].equals("-a")) {
 				i++;
-				bindAddr = InetAddress.getByName(args[i]);
+				bindAddr = args[i];
+			}
+			else if(args[i].equals("-b")) {
+				i++;
+				String[] tmp = args[i].split(":");
+				ECSAddr = tmp[0];
+				ECSPort = Integer.parseInt(tmp[1]);
 			}
 			else if(args[i].equals("-d")) {
 				i++;
@@ -295,6 +376,10 @@ public class KVServer extends Thread implements IKVServer {
 			else if(args[i].equals("-h")) {
 				printHelp();
 			}
+			else if(args[i].equals("-p")) {
+				i++;
+				port = Integer.parseInt(args[i]);
+			}
 		}
 		try {
 			// Initialize Log4j
@@ -307,5 +392,11 @@ public class KVServer extends Thread implements IKVServer {
 		}
 		// Start the server
 		KVServer server = new KVServer(port, 10, "FIFO");
+		Runtime.getRuntime().addShutdownHook(new Thread() {
+			@Override
+			public void run() {
+				server.kill();
+			}
+		});
 	}
 }

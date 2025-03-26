@@ -8,7 +8,7 @@ public class KVMessageImpl implements KVMessage, Serializable {
     private StatusType status;
     private String key;
     private String value;
-    private int version;
+//    private int version;
     public KVMessageImpl(StatusType status, String key, String value) {
         this.status = status;
         this.key = key;
@@ -16,10 +16,13 @@ public class KVMessageImpl implements KVMessage, Serializable {
     }
 
 
-    public KVMessageImpl(StatusType status, String key)
-    {
+    public KVMessageImpl(StatusType status, String key) {
         this.status = status;
         this.key = key;
+    }
+
+    public KVMessageImpl(StatusType status) {
+        this.status = status;
     }
 
     public StatusType getStatus() {
@@ -56,6 +59,14 @@ public class KVMessageImpl implements KVMessage, Serializable {
     }
 
     public String toString() {
-        return status+" "+key+" "+value;
+        StringBuilder sb = new StringBuilder();
+        sb.append(status);
+        if(key != null && !key.equals("null")) {
+            sb.append(" ").append(key);
+        }
+        if(value != null && !value.equals("null")) {
+            sb.append(" ").append(value);
+        }
+        return sb.toString();
     }
 }

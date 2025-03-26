@@ -6,18 +6,47 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
 import java.util.*;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiConsumer;
 
 import ecs.ECSNode;
 import logger.LogSetup;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
-import shared.HashHelper;
 
-// possibly open another ECSService class to handle stuff like transferData etc
 public class ECSClient extends Thread implements IECSClient {
     private static Logger logger = Logger.getRootLogger();
 
-    private static TreeMap<String, ECSNode> nodes = new TreeMap<>();
+    private Boolean running;
+
+    private boolean transferring = false;
+    private boolean rehashing = false;
+    private ReentrantLock lock = new ReentrantLock();
+    private Condition connecting = lock.newCondition();
+    private Condition hashing = lock.newCondition();
+
+    private static TreeMap<String, ECSNode> nodes = new TreeMap<String, ECSNode>() {
+        @Override
+        public String toString() {
+            StringBuilder stb = new StringBuilder();
+            for (Map.Entry<String, ECSNode> entry : this.entrySet()) {
+                ECSNode node = entry.getValue();
+                String[] nodeHashRange = node.getNodeHashRange();
+                String nodeAddr = node.getNodeHost();
+                String nodePort = Integer.toString(node.getNodePort());
+                stb.append(nodeHashRange[0])
+                        .append(",")
+                        .append(nodeHashRange[1])
+                        .append(",")
+                        .append(nodeAddr)
+                        .append(":")
+                        .append(nodePort)
+                        .append(";");
+            }
+            return stb.toString();
+        }
+    };
     private static int port = 8080; // default port number 8080
     private static InetAddress bindAddr;
     private ServerSocket ECS;
@@ -30,6 +59,11 @@ public class ECSClient extends Thread implements IECSClient {
         }
     }
 
+    public ECSClient(int port) {
+        this.port = port;
+        this.start();
+    }
+
     @Override
     public void run() {
         try {
@@ -37,41 +71,64 @@ public class ECSClient extends Thread implements IECSClient {
         } catch (IOException e) {
             logger.error("Fail to start ECS service: ", e);
         }
-        try {
-            Socket KVServer = ECS.accept();
-            ECSNode node = new ECSNode(KVServer);
-            nodes.put(node.getNodeHashVal(), node);
-        } catch (IOException e) {
-            logger.error("Error when connecting to ECS from server: ", e);
+        running = true;
+        while(running) {
+            try {
+                logger.info("ECSClient starts running");
+                Socket KVServer = ECS.accept();
+                lock.lock();
+                while (rehashing) {
+                    connecting.await(); // block any connection until rehashing complete, can improve by blocking only part of the node but too difficult to implement
+                }
+                logger.info("Server connection to ECSClient established");
+                ECSNode node = new ECSNode(this, KVServer);
+                lock.unlock();
+                addNode(node);
+            } catch (IOException e) {
+                if(!ECS.isClosed()) logger.error("Error when connecting to ECS from server: ", e);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
         }
     }
 
     @Override
     public ECSNode addNode(ECSNode node) {
-        // TODO
+        lock.lock();
+        rehashing = true;
         nodes.put(node.getNodeHashVal(), node);
         ECSNode nextNode = getNextNode(node);
-        if(nextNode != null) {
-            node.setNextNodeHashValue(nextNode.getNodeHashVal());
-        }
         ECSNode previousNode = getPreviousNode(node);
-        if(previousNode != null) {
-            transportMsg(previousNode, node, node.getNodeHashVal());
-            previousNode.setNextNodeHashValue(node.getNodeHashVal());
+        if(nextNode != null) {
+            transportMsg(nextNode, node, node.getNodeHashVal());
+            nextNode.setPrevNodeHashValue(node.getNodeHashVal());
+            nextNode.init();
         }
+        if(previousNode != null) {
+            node.setPrevNodeHashValue(previousNode.getNodeHashVal());
+        }
+        node.init();
+        rehashing = false;
+        connecting.signal();
+        lock.unlock();
         return node;
     }
 
     @Override
     public boolean removeNode(ECSNode node) {
-        // TODO
+        lock.lock();
+        rehashing = true;
         ECSNode nextNode = getNextNode(node);
         ECSNode previousNode = getPreviousNode(node);
         if(nextNode != null && previousNode != null) {
-            transportMsg(node, previousNode, node.getNodeHashVal());
-            previousNode.setNextNodeHashValue(nextNode.getNextNodeHashValue());
+            transportMsg(node, nextNode, node.getNodeHashVal());
+            nextNode.setPrevNodeHashValue(node.getPrevNodeHashValue());
+            nextNode.init();
         }
         nodes.remove(node.getNodeHashVal());
+        rehashing = false;
+        connecting.signal();
+        lock.unlock();
         return true;
     }
 
@@ -99,28 +156,27 @@ public class ECSClient extends Thread implements IECSClient {
         return previousNode;
     }
 
-    public ECSNode getResponsibleNode(String key) {
-        String hash = HashHelper.toMD5Hash(key);
-        Map.Entry<String, ECSNode> entry = nodes.floorEntry(key);
-        ECSNode node = (entry != null)? entry.getValue() : null;
-        if(node == null) {
-            node = nodes.lastEntry().getValue();
-        }
-        return node;
+//    public ECSNode getResponsibleNode(String key) {
+//        String hash = HashHelper.toMD5Hash(key);
+//        Map.Entry<String, ECSNode> entry = nodes.floorEntry(key);
+//        ECSNode node = (entry != null)? entry.getValue() : null;
+//        if(node == null) {
+//            node = nodes.lastEntry().getValue();
+//        }
+//        return node;
+//    }
+
+    private void transportMsg(ECSNode senderNode, ECSNode receiverNode, String rangeTo) {
+        senderNode.lock();
+        receiverNode.lock();
+        String dest = receiverNode.getNodeHost()+":"+receiverNode.getNodePort();
+        senderNode.transfer(rangeTo, dest); // block until transfer complete
+        logger.info("ECSClient: Transfer complete acknowledged");
     }
 
-    // TODO: transfer message
-    private void transportMsg(ECSNode senderNode, ECSNode receiverNode, String rangeFrom) {
-        // in concept: applying server_write_lock on sender and receiver, must rely on KVServer impl
-//        lock(senderNode);
-//        lock(receiverNode);
-        String message = "transfer data to <receiverNode> for data start from hash value <rangeFrom>";
-        senderNode.sendMsg(message);
-    }
-
-//    private void lock(ECSNode node) {
-//        // TODO: apply server_write_lock
-//        System.out.println(node.getNodeName() + " is locked.");
+//    public void broadcastMetadata() {
+//        // broadcast update to all node
+//        nodes.forEach((hashValue, node)->node.updateMetadata(nodes.toString()));
 //    }
 
     @Override
@@ -133,6 +189,23 @@ public class ECSClient extends Thread implements IECSClient {
         return nodes.get(Key);
     }
 
+    public void close() {
+        running = false;
+        try {
+            ECS.close();
+            logger.info("ECS ServerSocket closed");
+        } catch (IOException e) {
+            logger.error("Fail to close down ECS ServerSocket: ", e);
+        }
+        nodes.forEach(new BiConsumer<String, ECSNode>() {
+            @Override
+            public void accept(String hashValue, ECSNode node) {
+                node.close();
+            }
+        });
+        logger.info("ECSNodes closed");
+    }
+
     public static void printHelpCLI() {
         System.out.println("List of command line parameters: ");
         System.out.println("-p\t\tSets the port of the server");
@@ -143,7 +216,7 @@ public class ECSClient extends Thread implements IECSClient {
     }
     public static void main(String[] args) {
         String logdir = "logs/ECSClient.log";
-        Level loglevel = Level.OFF;
+        Level loglevel = Level.ALL;
         for (int i = 0; i < args.length; i++) {
             String key = args[i];
             if(key.equals("-a")) {
@@ -190,8 +263,7 @@ public class ECSClient extends Thread implements IECSClient {
             e.printStackTrace();
         }
 
-        ECSClient ECS = new ECSClient();
-        ECS.start();
+        ECSClient ECS = new ECSClient(port);
 
         // possible to add some available command but not necessary
 //        String cmd = "";

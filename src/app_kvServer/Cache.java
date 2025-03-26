@@ -1,6 +1,7 @@
 package app_kvServer;
 
 import java.util.*;
+import java.util.function.ToIntFunction;
 
 /**
  * Container used as cache, LRU/FIFO implemented by LinkedHashMap, LFU implemented by PriorityQueue
@@ -9,7 +10,7 @@ public class Cache {
     private Map<String, String> cache;
     private LFUCache<String, String> lfuCache;
 
-    public Cache(int cacheSize, String strategy) {
+    public Cache(final int cacheSize, final String strategy) {
         if (strategy.equals("LFU")) {
             lfuCache = new LFUCache<String, String>(10);
         }
@@ -81,7 +82,12 @@ class LFUCache<K, V>{
         this.capacity = capacity;
         this.size = 0;
         this.cache = new HashMap<K, Node>();
-        this.frequencyQueue = new PriorityQueue<Node>(Comparator.comparingInt(node -> node.frequency));
+        this.frequencyQueue = new PriorityQueue<Node>(new Comparator<Node>() {
+            @Override
+            public int compare(Node n1, Node n2) {
+                return n1.frequency - n2.frequency;
+            }
+        });
     }
 
     public V get(K key) {

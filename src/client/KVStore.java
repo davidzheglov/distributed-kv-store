@@ -98,13 +98,24 @@ public class KVStore implements KVCommInterface, Runnable {
 		}
 	}
 
+	public void sendMsg(String msg) {
+        try {
+            out.write(msg.getBytes());
+        } catch (IOException e) {
+            logger.error("Fail to send message: ", e);
+        }
+
+    }
+
 	@Override
 	public KVMessage put(String key, String value) throws IOException {
 		// Create a PUT request message
-		KVMessageImpl msg = new KVMessageImpl(KVMessage.StatusType.PUT, key, value);
+		String msg = "PUT "+key+" "+value;
+//		KVMessageImpl msg = new KVMessageImpl(KVMessage.StatusType.PUT, key, value);
 
 		// Send the request to the server
-		out.write(msg.toString().getBytes());
+		sendMsg(msg);
+//		out.write(msg.toString().getBytes());
 		logger.info("Sent PUT request: " + key + " -> " + value);
 
 		// Wait for the server's response from the queue
@@ -119,10 +130,12 @@ public class KVStore implements KVCommInterface, Runnable {
 	@Override
 	public KVMessage get(String key) throws IOException {
 		// Create a GET request message
-		KVMessageImpl msg = new KVMessageImpl(KVMessage.StatusType.GET, key);
+		String msg = "GET "+key;
+//		KVMessageImpl msg = new KVMessageImpl(KVMessage.StatusType.GET, key);
 
 		// Send the request to the server
-		out.write(msg.toString().getBytes());
+		sendMsg(msg);
+//		out.write(msg.toString().getBytes());
 		logger.info("Sent GET request: " + key);
 
 		// Wait for the server's response from the queue
@@ -133,6 +146,19 @@ public class KVStore implements KVCommInterface, Runnable {
 			throw new IOException("Failed to receive server response", e);
 		}
 	}
+
+	public KVMessage requestKeyRange() {
+		String msg = "KEYRANGE";
+		sendMsg(msg);
+		logger.info("KVClient: send KEYRANGE request");
+
+		try {
+			return responseQueue.take();
+		} catch (InterruptedException e) {
+			logger.error("Interrupted while waiting for server response!", e);
+			throw new RuntimeException("Failed to receive server response", e);
+		}
+    }
 
 	public synchronized boolean isRunning() {
 		return running;

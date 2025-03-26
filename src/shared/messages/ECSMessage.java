@@ -5,44 +5,47 @@ import java.io.InputStream;
 
 public class ECSMessage implements IECSMessage {
     private Status_ECS_Type messageType; // Type of the message (e.g., INIT, TRANSFER, SUCCESS)
-    private String metadata;             // Metadata for INIT or UPDATE_METADATA commands
-    private String startHash;            // Start of the hash range for TRANSFER commands
-    private String endHash;              // End of the hash range for TRANSFER commands
+    private String hashValue;             // INIT: hashValue assigned
+    private String prevNodeHashValue;     // INIT: range responsible
+    private String rangeTo;              // start of hashValue for TRANSFER commands, must send till the last element
     private String destinationServer;    // Destination server for TRANSFER commands
     private String details;              // Additional details for SUCCESS responses
     private String errorMessage;         // Error message for FAILURE responses
+    private String hostName;            // CONNECT
+    private String hostPort;            // CONNECT
 
-    // Constructor for commands
-    public ECSMessage(Status_ECS_Type messageType, String metadata, String startHash, String endHash, String destinationServer) {
+    public ECSMessage(Status_ECS_Type messageType) {
         this.messageType = messageType;
-        this.metadata = metadata;
-        this.startHash = startHash;
-        this.endHash = endHash;
-        this.destinationServer = destinationServer;
     }
-
-    // Constructor for responses
-    public ECSMessage(Status_ECS_Type messageType, String details, String errorMessage) {
-        this.messageType = messageType;
-        this.details = details;
-        this.errorMessage = errorMessage;
-    }
+//    // Constructor for TRANSFER command
+//    public ECSMessage(Status_ECS_Type messageType, String rangeFrom, String destinationServer) {
+//        this.messageType = messageType;
+//        this.rangeFrom = rangeFrom;
+//        this.destinationServer = destinationServer;
+//    }
+//
+//    // Constructor for responses
+//    public ECSMessage(Status_ECS_Type messageType, String details, String errorMessage) {
+//        this.messageType = messageType;
+//        this.details = details;
+//        this.errorMessage = errorMessage;
+//    }
 
     // Getters and Setters
     public Status_ECS_Type getMessageType() {
         return messageType;
     }
 
-    public String getMetadata() {
-        return metadata;
+    public String getHashValue() {
+        return hashValue;
     }
 
-    public String getStartHash() {
-        return startHash;
+    public String getPrevNodeHashValue() {
+        return prevNodeHashValue;
     }
 
-    public String getEndHash() {
-        return endHash;
+    public String getRangeTo() {
+        return rangeTo;
     }
 
     public String getDestinationServer() {
@@ -57,6 +60,46 @@ public class ECSMessage implements IECSMessage {
         return errorMessage;
     }
 
+    public void setDestinationServer(String destinationServer) {
+        this.destinationServer = destinationServer;
+    }
+
+    public void setDetails(String details) {
+        this.details = details;
+    }
+
+    public void setErrorMessage(String errorMessage) {
+        this.errorMessage = errorMessage;
+    }
+
+    public void setHashValue(String hashValue) {
+        this.hashValue = hashValue;
+    }
+
+    public void setPrevNodeHashValue(String prevNodeHashValue) {
+        this.prevNodeHashValue = prevNodeHashValue;
+    }
+
+    public void setRangeTo(String rangeTo) {
+        this.rangeTo = rangeTo;
+    }
+
+    public String getHostPort() {
+        return hostPort;
+    }
+
+    public void setHostPort(String hostPort) {
+        this.hostPort = hostPort;
+    }
+
+    public String getHostName() {
+        return hostName;
+    }
+
+    public void setHostName(String hostName) {
+        this.hostName = hostName;
+    }
+
     /**
      * Deserializes an ECSMessage from an InputStream.
      *
@@ -68,7 +111,8 @@ public class ECSMessage implements IECSMessage {
         byte[] bytes = new byte[1024];
         int len = input.read(bytes);
         if (len == -1) {
-            throw new IOException("End of stream reached, no data read");
+//            throw new IOException("End of stream reached, no data read");
+            return null;
         }
         String tmp = new String(bytes, 0, len).trim();
         String[] parts = tmp.split("\\s+", 6); // Split into at most 6 parts
@@ -80,22 +124,33 @@ public class ECSMessage implements IECSMessage {
         } catch (IllegalArgumentException e) {
             messageType = Status_ECS_Type.FAILURE;
         }
+        ECSMessage msg = new ECSMessage(messageType);
 
         // Extract fields based on message type
         switch (messageType) {
             case INIT:
-            case UPDATE_METADATA:
-                return new ECSMessage(messageType, parts.length > 1 ? parts[1] : null, null, null, null);
+//            case UPDATE_METADATA:
+                msg.setHashValue(parts.length > 1 ? parts[1] : null);
+                msg.setPrevNodeHashValue(parts.length > 2 ? parts[2] : null);
+                break;
             case TRANSFER:
-                return new ECSMessage(messageType, null, parts.length > 1 ? parts[1] : null,
-                        parts.length > 2 ? parts[2] : null, parts.length > 3 ? parts[3] : null);
+                msg.setRangeTo(parts.length > 1 ? parts[1] : null);
+                msg.setDestinationServer(parts.length > 2 ? parts[2] : null);
+                break;
             case SUCCESS:
-                return new ECSMessage(messageType, parts.length > 1 ? parts[1] : null, null);
+                msg.setDetails(parts.length > 1 ? parts[1] : null);
+                break;
+            case KEYRANGE_SUCCESS:
+                msg.setDetails(parts.length > 1 ? parts[1] : null);
+                break;
             case FAILURE:
-                return new ECSMessage(messageType, null, parts.length > 1 ? parts[1] : null);
-            default:
-                return new ECSMessage(messageType, null, null, null, null);
+                msg.setErrorMessage(parts.length > 1 ? parts[1] : null);
+                break;
+            case CONNECT:
+                msg.setHostName(parts.length > 1 ? parts[1] : null);
+                msg.setHostPort(parts.length > 2 ? parts[2] : null);
         }
+        return msg;
     }
 
     /**
@@ -110,15 +165,14 @@ public class ECSMessage implements IECSMessage {
 
         switch (messageType) {
             case INIT:
-            case UPDATE_METADATA:
-                if (metadata != null) {
-                    sb.append(" ").append(metadata);
+//            case UPDATE_METADATA:
+                if (hashValue != null) {
+                    sb.append(" ").append(hashValue);
                 }
                 break;
             case TRANSFER:
-                if (startHash != null && endHash != null && destinationServer != null) {
-                    sb.append(" ").append(startHash)
-                            .append(" ").append(endHash)
+                if (rangeTo != null && destinationServer != null) {
+                    sb.append(" ").append(rangeTo)
                             .append(" ").append(destinationServer);
                 }
                 break;

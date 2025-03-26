@@ -1,15 +1,20 @@
 package app_kvServer;
 
+import shared.HashHelper;
+
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
 
 public class DatabaseDriver implements IDatabaseDriver {
     private Path filePath;
     private Connection conn;
-
+    public static final String HEX_ALL_F = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"; // 16 bytes (32 hex chars)
+    public static final String HEX_ALL_0 = "00000000000000000000000000000000"; // 16 bytes (32 hex chars)
     public DatabaseDriver(Path filePath) {
         this.filePath = filePath;
     }
@@ -38,20 +43,27 @@ public class DatabaseDriver implements IDatabaseDriver {
 
         try {
             createTableIfNotExists();
+            createIndexOnTable();
         } catch (SQLException e) {
             System.out.println(e.getMessage());
             return false;
         }
-
         return true;
     }
 
     private void createTableIfNotExists() throws SQLException {
         String sql_stmt = "CREATE TABLE IF NOT EXISTS keyValue (" +
+                "   hex_hash TEXT NOT NULL,"+
                 "	key text PRIMARY KEY," +
                 "	value text NOT NULL" +
                 ");";
 
+        Statement stmt = conn.createStatement();
+        stmt.execute(sql_stmt);
+    }
+
+    private void createIndexOnTable() throws SQLException {
+        String sql_stmt = "CREATE INDEX IF NOT EXISTS idx ON keyValue(hex_hash);";
         Statement stmt = conn.createStatement();
         stmt.execute(sql_stmt);
     }
@@ -68,50 +80,124 @@ public class DatabaseDriver implements IDatabaseDriver {
     }
 
     @Override
-    public String findKey(String key) throws SQLException {
+    public String findKey(String key) {
         String sql_stmt = "SELECT value FROM keyValue WHERE key = ?";
 
-        PreparedStatement pstmt = conn.prepareStatement(sql_stmt);
-        pstmt.setString(1, key);
-        ResultSet rs = pstmt.executeQuery();
-        if (rs != null) {
-            return rs.getString("value");
+        PreparedStatement pstmt = null;
+        try {
+            pstmt = conn.prepareStatement(sql_stmt);
+            pstmt.setString(1, key);
+            ResultSet rs = pstmt.executeQuery();
+            if (rs != null) {
+                return rs.getString("value");
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
         }
-
         return null;
     }
 
-    @Override
-    public Boolean storeKeyValue(String key, String value) throws SQLException {
-        String sql_stmt = "INSERT INTO keyValue(key,value) VALUES(?,?)";
+    public List<String> findKeyWithHash(String rangeFrom, String rangeTo) {
+        //if (rangeFrom > rangeTo)
+        String sql;
+        if (new BigInteger(rangeFrom, 16).compareTo(new BigInteger(rangeTo, 16)) > 0) {
+            // Wrap-around case (rangeFrom > rangeTo)
+            sql = "SELECT hex_hash, key, value FROM keyValue " +
+                    "WHERE (hex_hash >= ? AND hex_hash <= ?) OR " +
+                    "(hex_hash >= ? OR hex_hash <= ?) " +
+                    "ORDER BY hex_hash";
+        } else {
+            // Normal case (rangeFrom <= rangeTo)
+            sql = "SELECT hex_hash, key, value FROM keyValue " +
+                    "WHERE hex_hash >= ? AND hex_hash <= ? " +
+                    "ORDER BY hex_hash";
+        }
 
-        PreparedStatement pstmt = conn.prepareStatement(sql_stmt);
-        pstmt.setString(1, key);
-        pstmt.setString(2, value);
-        return (pstmt.executeUpdate()>0); // affected row > 0, operation success
+        List<String> results = new ArrayList<>();
+
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            if (new BigInteger(rangeFrom, 16).compareTo(new BigInteger(rangeTo, 16)) > 0) {
+                // Wrap-around: [rangeFrom → FFFFFFF...] OR [00000... → rangeTo]
+                pstmt.setString(1, rangeFrom);
+                pstmt.setString(2, HEX_ALL_F);
+                pstmt.setString(3, HEX_ALL_0);
+                pstmt.setString(4, rangeTo);
+            } else {
+                // Normal range: [rangeFrom → rangeTo]
+                pstmt.setString(1, rangeFrom);
+                pstmt.setString(2, rangeTo);
+            }
+
+            try (ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    StringBuilder sb = new StringBuilder();
+                    sb.append(rs.getString("hex_hash"))
+                            .append(",")
+                            .append(rs.getString("key"))
+                            .append(",")
+                            .append(rs.getString("value"))
+                            .append(";");
+                    results.add(sb.toString());
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return results;
     }
 
-    public Boolean deleteKeyValue(String key) throws SQLException {
+    @Override
+    public Boolean storeKeyValue(String key, String value) {
+        String sql_stmt = "INSERT INTO keyValue(hex_hash,key,value) VALUES(?,?,?)";
+
+        PreparedStatement pstmt = null;
+        try {
+            pstmt = conn.prepareStatement(sql_stmt);
+            pstmt.setString(1, HashHelper.toMD5Hash(key));
+            pstmt.setString(2, key);
+            pstmt.setString(3, value);
+            return (pstmt.executeUpdate()>0); // affected row > 0, operation success
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public Boolean deleteKeyValue(String key) {
         String sql_stmt = "DELETE FROM keyValue WHERE key = ?";
 
-        PreparedStatement pstmt = conn.prepareStatement(sql_stmt);
-        pstmt.setString(1, key);
-        return (pstmt.executeUpdate()>0); // affected row > 0, operation success
+        PreparedStatement pstmt = null;
+        try {
+            pstmt = conn.prepareStatement(sql_stmt);
+            pstmt.setString(1, key);
+            return (pstmt.executeUpdate()>0); // affected row > 0, operation success
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
     }
 
-    public Boolean updateKeyValue(String key, String value) throws SQLException {
+    public Boolean updateKeyValue(String key, String value) {
         String sql_stmt = "UPDATE keyValue SET value = ? WHERE key = ?";
 
-        PreparedStatement pstmt = conn.prepareStatement(sql_stmt);
-        pstmt.setString(1, value);
-        pstmt.setString(2, key);
-        return (pstmt.executeUpdate()>0); // affected row > 0, operation success
+        PreparedStatement pstmt = null;
+        try {
+            pstmt = conn.prepareStatement(sql_stmt);
+            pstmt.setString(1, value);
+            pstmt.setString(2, key);
+            return (pstmt.executeUpdate()>0); // affected row > 0, operation success
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
     }
 
-    public void clearKeyValue() throws SQLException{
+    public void clearKeyValue(){
         String sql_stmt = "DELETE FROM keyValue";
 
-        PreparedStatement pstmt = conn.prepareStatement(sql_stmt);
-        pstmt.execute();
+        PreparedStatement pstmt = null;
+        try {
+            pstmt = conn.prepareStatement(sql_stmt);
+            pstmt.execute();
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
     }
 }

@@ -20,6 +20,7 @@ public interface KVMessage {
 		SERVER_STOPPED, /*indicates that currently no requests are processed
 		by the server since the whole storage service is initializing.
 		Hence, from the client’s perspective, the storage server is stopped for serving requests */
+		KEYRANGE,
 		KEYRANGE_SUCCESS, /* returns the ranges and their corresponding KVServers*/
 		FAILED
 	}

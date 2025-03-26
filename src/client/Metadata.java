@@ -11,6 +11,14 @@ public class Metadata implements IMetadata {
 //    Path metadataFilePath = Path.of("src/client/metadata.txt");
     TreeMap<String, IAddressPort> metadata;
 
+    public TreeMap<String, IAddressPort> getMetadata() {
+        return metadata;
+    }
+
+    public void setMetadata(TreeMap<String, IAddressPort> metadata) {
+        this.metadata = metadata;
+    }
+
     @Override
     public IAddressPort getAddressAndPort(String hashKey) {
         if (metadata == null) {

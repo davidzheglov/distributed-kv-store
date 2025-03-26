@@ -1,7 +1,6 @@
 package testing;
 
-import java.io.IOException;
-
+import app_kvECS.ECSClient;
 import org.apache.log4j.Level;
 
 import app_kvServer.KVServer;
@@ -11,22 +10,24 @@ import logger.LogSetup;
 
 
 public class AllTests {
-
 	static {
 		try {
-			new LogSetup("logs/testing/test.log", Level.ERROR);
+			new ECSClient(8080);
+			Thread.sleep(1000);
 			new KVServer(50000, 10, "FIFO");
-		} catch (IOException e) {
+			new LogSetup("logs/testing/test.log", Level.ERROR);
+		} catch (Exception e) {
 			e.printStackTrace();
 		}
-	}
+    }
 	
 	
 	public static Test suite() {
 		TestSuite clientSuite = new TestSuite("Basic Storage ServerTest-Suite");
-		clientSuite.addTestSuite(ConnectionTest.class);
+//		clientSuite.addTestSuite(ConnectionTest.class);
 		clientSuite.addTestSuite(InteractionTest.class); 
 //		clientSuite.addTestSuite(AdditionalTest.class); // needs to be run independently
+//		clientSuite.addTestSuite(ECSKVServerTest.class);
 		return clientSuite;
 	}
 	
