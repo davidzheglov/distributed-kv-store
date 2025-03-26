@@ -178,6 +178,7 @@ public class ECSClient extends Thread implements IECSClient {
         senderNode.lock();
         receiverNode.lock();
         String dest = receiverNode.getNodeHost()+":"+receiverNode.getNodePort();
+        receiverNode.setUpIncoming();
         senderNode.transfer(rangeTo, dest); // block until transfer complete
         logger.info("ECSClient: Transfer complete acknowledged");
     }

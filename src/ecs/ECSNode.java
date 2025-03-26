@@ -297,4 +297,9 @@ public class ECSNode extends Thread implements IECSNode {
         String msg = "CLOSE_CONFIRM";
         sendMsg(msg);
     }
+
+    public void setUpIncoming() {
+        String msg = "SETUP_INCOMING";
+        sendMsg(msg);
+    }
 }
