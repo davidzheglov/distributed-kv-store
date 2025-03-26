@@ -1,4 +1,4 @@
-package testing;
+package testing.Metadata;
 
 import client.AddressPort;
 import client.IAddressPort;
@@ -6,14 +6,15 @@ import client.Metadata;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
-import static org.junit.Assert.*;
 
 import java.io.*;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+import static org.junit.Assert.assertEquals;
 
-public class MetadataTest {
+
+public class FileReadWriteMetadataTest {
 
     Metadata metadata = null;
     Path filePath = null;
@@ -41,18 +42,6 @@ public class MetadataTest {
         file.delete();
     }
 
-    @Test
-    public void insertAndGetAddressAndPort() {
-        IAddressPort throwawayAddressAndPort = new AddressPort("localhost", 40000);
-        IAddressPort expectedAddressAndPort = new AddressPort("localhost", 50000);
-
-        metadata.addServerAtHashWithAddressAndPort("hashKey", throwawayAddressAndPort);
-        metadata.addServerAtHashWithAddressAndPort("hashKey2", expectedAddressAndPort);
-        IAddressPort actualAddressAndPort = metadata.getAddressAndPort("hashKey");
-
-        assertEquals(expectedAddressAndPort.getAddress(), actualAddressAndPort.getAddress());
-        assertEquals(expectedAddressAndPort.getPort(), actualAddressAndPort.getPort());
-    }
 
     @Test
     public void readAndWriteMetadataToAFile() {
