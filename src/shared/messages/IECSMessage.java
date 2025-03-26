@@ -27,6 +27,6 @@ public interface IECSMessage {
         SERVER_UNLOCKED,     // Server has been unlocked
         CLOSE,               // Tell ECS that it is going to close
         KEYRANGE,            // request for metadata
-        SETUP_SUCCESS
+        CLOSE_CONFIRM, SETUP_SUCCESS
     }
 }

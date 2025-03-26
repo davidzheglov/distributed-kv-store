@@ -40,6 +40,7 @@ public class KVServer extends Thread implements IKVServer {
 
 	private static String ECSAddr = "localhost";
 	private static int ECSPort = 8080;
+	private static int TRANSFER_PORT = 8081; //reserved for the transfer listening
 
 	private String HashValue = null;
 	private String prevNodeHashValue = null;
@@ -47,6 +48,10 @@ public class KVServer extends Thread implements IKVServer {
 	private ECSConnection ECS;
 	private boolean serverOpened = false;
 	private boolean serverWriteLock = false;
+	private ServerConnection serverConn; // it doesn't always exist =
+	// is available only when we have the dataTransfer. it is closed after transfer is completed.
+	private IncomingTransfer incomingTransfer;
+
 
     public KVServer(int port, int cacheSize, String strategy) {
 		this.port = port;
@@ -226,10 +231,57 @@ public class KVServer extends Thread implements IKVServer {
 	}
 
 	public void transfer(String rangeFrom, String rangeTo, String dest) {
-		List<String> kvpairs = dbDriver.findKeyWithHash(rangeFrom, rangeTo);
+		List<String> kvTriples = dbDriver.findKeyWithHash(rangeFrom, rangeTo);
+		// we need to get the dest
+		// String dest = receiverNode.getNodeHost()+":"+receiverNode.getNodePort();
+		String[] host_port = dest.split(":");
+		String host = host_port[0];
+		int port = Integer.parseInt(host_port[1]);
+
+		//here I need to create a socket to connect to the server of interest (receiver)
+
+		serverConn = new ServerConnection(this, host, port);
+		for (String kvTriple : kvTriples) {
+			//mb synchronization is needed
+			serverConn.sendValue(kvTriple);
+		}
+
 		//Assume the transfer process end
+		// delete the data in the database
+		for (String kvTriple : kvTriples) {
+			String[] tokens = kvTriple.split(",");
+			String key = tokens[1];
+            try {
+                this.deleteFromStorage(key);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+
         ECS.transferComplete();
         logger.info("KVServer: Transfer complete");
+	}
+
+	// this is when the server is catching the incoming data
+	public void receiveTransfer (){
+		incomingTransfer = new IncomingTransfer(this);
+
+	}
+	public void storeTransferred(List<String> receivedData) {
+		for (String received : receivedData) {
+			String[] tokens = received.split(",");
+			String key = tokens[1];
+			String value = tokens[2];
+			if (key != null && value != null) {
+				try {
+					this.putKV(key, value);
+				} catch (Exception e) {
+					throw new RuntimeException(e);
+				}
+			}
+        }
+		incomingTransfer.setRunning(false);
+		ECS.transferComplete();
 	}
 
 	public ECSConnection getECS() {
@@ -333,6 +385,10 @@ public class KVServer extends Thread implements IKVServer {
 		}
 	}
 
+	public static String getBindAddr() {
+		return bindAddr;
+	}
+
 	public static void printHelp() {
 		System.out.println("List of command line parameters: ");
 		System.out.println("-p\t\tSets the port of the server");
@@ -411,4 +467,6 @@ public class KVServer extends Thread implements IKVServer {
 			}
 		});
 	}
+
+
 }

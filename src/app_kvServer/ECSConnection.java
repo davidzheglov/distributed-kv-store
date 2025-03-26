@@ -108,12 +108,23 @@ public class ECSConnection extends Thread{
                 break;
             case KEYRANGE_SUCCESS:
                 break;
+            case SETUP_INCOMING:
+                handleSetup();
+                responseQueue.take();
+                break;
             case CLOSE_CONFIRM:
                 break;
+
             default:
                 responseQueue.take();
                 logger.error("ECSConnection: Received unknown message type: "+ messageType);
         }
+    }
+
+    private void handleSetup() {
+        server.receiveTransfer();
+        String message = "SETUP_SUCCESS";
+        sendMsg(message);
     }
 
     private void sendMsg(String msg) {
