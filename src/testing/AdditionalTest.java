@@ -1,8 +1,11 @@
 package testing;
 
 import app_kvClient.KVClient;
+import app_kvECS.ECSClient;
 import app_kvServer.KVServer;
 import client.KVStore;
+import logger.LogSetup;
+import org.apache.log4j.Level;
 import org.junit.Test;
 
 import junit.framework.TestCase;
@@ -14,13 +17,21 @@ import java.util.concurrent.locks.Lock;
 
 public class AdditionalTest extends TestCase {
 
-
+    static ECSClient EcsClient = null;
+    static {
+        try {
+            EcsClient = new ECSClient(8080);
+            new LogSetup("logs/testing/ECSKVServerTest.log", Level.OFF);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
 
     @Test
     public void testCache() throws Exception {
-        KVServer kvServer = new KVServer(8080, 10, "FIFO");
+        KVServer kvServer = new KVServer(50000, 10, "FIFO");
         Thread.sleep(1000);
-        KVStore kvClient = new KVStore("localhost", 8080);
+        KVStore kvClient = new KVStore("localhost", 50000);
         kvClient.connect();
         kvClient.put("foo", "bar");
         kvClient.get("foo");
@@ -36,9 +47,9 @@ public class AdditionalTest extends TestCase {
 
     @Test
     public void testCacheStrategyFIFO() throws Exception {
-        KVServer kvServer = new KVServer(8080, 3, "FIFO");
+        KVServer kvServer = new KVServer(50000, 3, "FIFO");
         Thread.sleep(1000);
-        KVStore kvClient = new KVStore("localhost", 8080);
+        KVStore kvClient = new KVStore("localhost", 50000);
         kvClient.connect();
         kvClient.put("foo0", "bar0");
         kvClient.get("foo0");
@@ -56,9 +67,9 @@ public class AdditionalTest extends TestCase {
 
     @Test
     public void testCacheStrategyLRU() throws Exception {
-        KVServer kvServer = new KVServer(8080, 3, "LRU");
+        KVServer kvServer = new KVServer(50000, 3, "LRU");
         Thread.sleep(1000);
-        KVStore kvClient = new KVStore("localhost", 8080);
+        KVStore kvClient = new KVStore("localhost", 50000);
         kvClient.connect();
         kvClient.put("foo0", "bar0");
         kvClient.get("foo0");
@@ -77,9 +88,9 @@ public class AdditionalTest extends TestCase {
 
     @Test
     public void testCacheStrategyLFU() throws Exception {
-        KVServer kvServer = new KVServer(8080, 3, "LRU");
+        KVServer kvServer = new KVServer(50000, 3, "LRU");
         Thread.sleep(1000);
-        KVStore kvClient = new KVStore("localhost", 8080);
+        KVStore kvClient = new KVStore("localhost", 50000);
         kvClient.connect();
         kvClient.put("foo0", "bar0");
         kvClient.get("foo0");
@@ -103,9 +114,9 @@ public class AdditionalTest extends TestCase {
 
     @Test
     public void testSQLInjection() throws Exception {
-        KVServer kvServer = new KVServer(8080, 3, "LRU");
+        KVServer kvServer = new KVServer(50000, 3, "LRU");
         Thread.sleep(1000);
-        KVStore kvClient = new KVStore("localhost", 8080);
+        KVStore kvClient = new KVStore("localhost", 50000);
         kvClient.connect();
         kvClient.put("Secret", "Data");
         String maliciousKey = "foo' OR '1'='1";
@@ -130,9 +141,9 @@ public class AdditionalTest extends TestCase {
 //                for (int k = 0; k < 3; k++) {
 //                    System.out.println("--------------------------ROUND START-------------------------");
 //                    System.out.println("strategy: "+strategy[i]+", get"+getRatio[j]+"%/put"+putRatio[j]+"%, CacheSize: "+cacheSizes[k]);
-//                    KVServer kvServer = new KVServer(8080, cacheSizes[k], strategy[i]);
+//                    KVServer kvServer = new KVServer(50000, cacheSizes[k], strategy[i]);
 //                    Thread.sleep(1000);
-//                    KVStore kvClient = new KVStore("localhost", 8080);
+//                    KVStore kvClient = new KVStore("localhost", 50000);
 //                    kvClient.connect();
 //                    int putRequest = request*putRatio[j]/100;
 //                    int getRequest = request*getRatio[j]/100;

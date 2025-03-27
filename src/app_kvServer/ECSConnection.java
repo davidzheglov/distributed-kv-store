@@ -63,12 +63,11 @@ public class ECSConnection extends Thread{
                 ECSMessage msg = ECSMessage.fromInputStream(inputStream);
                 if (msg != null) {
                     logger.info("ECSConnection receives "+msg);
-                    assert (responseQueue.isEmpty());
                     responseQueue.put(msg);
                     handleMsg(msg);
                 }
             } catch (Exception e) {
-//                logger.error("Fail to receive message: ", e); // Ignore this, testing
+                if(inputStream != null) logger.error("Fail to receive message: ", e); // Ignore this, testing
             }
         }
     }
