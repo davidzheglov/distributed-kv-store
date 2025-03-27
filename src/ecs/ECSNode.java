@@ -38,14 +38,14 @@ public class ECSNode extends Thread implements IECSNode {
     private IECSMessage.Status_ECS_Type response;
 
     private ReentrantLock lock = new ReentrantLock();
-//    private Condition initializing = lock.newCondition();
-//    private Condition transferring = lock.newCondition();
     private Condition computing = lock.newCondition();
     private boolean computeHash = true;
+    private Condition closing = lock.newCondition();
+    private boolean close_able = false;
 
     private BlockingQueue<ECSMessage> blockingQueue = new LinkedBlockingQueue<>();
 
-    // Test Use
+    // Use for test only
     public BlockingQueue<ECSMessage> getBlockingQueue() {
         return blockingQueue;
     }
@@ -131,7 +131,7 @@ public class ECSNode extends Thread implements IECSNode {
                     handleMsg(msg);
                 }
             } catch (IOException e) {
-//                logger.error("Fail to receive message: ", e);
+                logger.error("Fail to receive message: ", e);
             } catch (InterruptedException e) {
                 throw new RuntimeException(e);
             }
@@ -203,15 +203,24 @@ public class ECSNode extends Thread implements IECSNode {
 //                transferring.signal();
                 break;
             case CLOSE:
+                lock.lock();
+                logger.debug(Thread.currentThread()+": CLOSE is holding the lock in ECSNode");
                 receiveMsg = false;
                 blockingQueue.take();
+                while(!close_able) {
+                    closing.await();
+                }
                 new Thread() {
                     @Override
                     public void run() {
+                        logger.debug("Going to call removeNode() in ECSNode...");
                         ECS.removeNode(ECSNode.this);
+                        logger.debug("Going to call removeNode() in ECSNode...");
                         closeConfirm();
                     }
                 }.start();
+                lock.unlock();
+                logger.debug(Thread.currentThread()+": CLOSE releases the lock in ECSNode");
                 break;
             case FAILURE:
                 receiveMsg = false;
@@ -256,8 +265,9 @@ public class ECSNode extends Thread implements IECSNode {
     }
 
     public void init() {
-//        lock.lock();
-//        logger.debug(Thread.currentThread()+": init() is holding the lock in ECSNode");
+        lock.lock();
+        logger.debug(Thread.currentThread()+": init() is holding the lock in ECSNode");
+        close_able = false;
         String msg = "INIT " + hashValue + " " + prevNodeHashValue;
         sendMsg(msg);
         try {
@@ -265,6 +275,10 @@ public class ECSNode extends Thread implements IECSNode {
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
+        closing.signal();
+        close_able = true;
+        lock.unlock();
+        logger.debug(Thread.currentThread()+": init() releases the lock in ECSNode");
 //        try {
 //            while(!receiveMsg && (response != IECSMessage.Status_ECS_Type.SUCCESS)) {
 //                initializing.await(); // block until initialize success
@@ -273,13 +287,12 @@ public class ECSNode extends Thread implements IECSNode {
 //            throw new RuntimeException(e);
 //        }
 //        receiveMsg = false;
-//        lock.unlock();
-//        logger.debug(Thread.currentThread()+": init() releases the lock in ECSNode");
     }
 
     public void transfer(String rangeTo, String dest) {
 //        lock.lock();
 //        logger.debug(Thread.currentThread()+": transfer() is holding the lock in ECSNode");
+        close_able = false;
         String msg = "TRANSFER " + rangeTo + " " + dest; // transfer data from some hash to the end (eg 0x1230 to the end(0x1234)) to destination server
         sendMsg(msg);
         try {

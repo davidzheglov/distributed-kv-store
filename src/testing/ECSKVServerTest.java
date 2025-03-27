@@ -27,22 +27,19 @@ public class ECSKVServerTest extends TestCase {
     @Test
     public void testInitialize() throws InterruptedException {
         KVServer server = new KVServer(50000, 10, "FIFO");
-        Thread.sleep(2000);
         assert(server.getHashValue() != null);
         server.close();
     }
     @Test
     public void testAddRemoveNode1() throws InterruptedException {
         KVServer server1 = new KVServer(50000, 10, "FIFO");
-        Thread.sleep(2000);
+        Thread.sleep(1000);
         KVServer server2 = new KVServer(50001, 10, "FIFO");
-        Thread.sleep(2000);
+        Thread.sleep(1000);
         KVServer server3 = new KVServer(50002, 10, "FIFO");
-        Thread.sleep(2000);
+        Thread.sleep(1000);
         server1.close();
-        Thread.sleep(2000);
         server2.close();
-        Thread.sleep(2000);
         server3.close();
     }
     @Test
