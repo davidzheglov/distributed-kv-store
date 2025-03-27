@@ -158,7 +158,8 @@ public class ClientConnection implements Runnable, Serializable {
                     return new KVMessageImpl(KVMessage.StatusType.FAILED, null, "Server Side Error");
                 }
                 logger.debug("ClientConnection: going to send clients metadata: "+metadata.getDetails());
-                return new KVMessageImpl(KVMessage.StatusType.KEYRANGE_SUCCESS, metadata.getDetails(), "/r/n"/*metadata.getDetails() */);
+                String keyrange = metadata.getDetails();
+                return new KVMessageImpl(KVMessage.StatusType.KEYRANGE_SUCCESS, keyrange, keyrange);
             default:
                 logger.error("Received an unknown message status: " + message.getStatus());
                 return new KVMessageImpl(KVMessage.StatusType.FAILED, message.getKey(), "Unknown status");
