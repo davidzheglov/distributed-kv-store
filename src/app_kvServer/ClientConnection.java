@@ -37,6 +37,7 @@ public class ClientConnection implements Runnable, Serializable {
                     if(message != null) {
                         logger.info("Received a new message: " + message.getStatus());
                         KVMessage response = processMessage(message);
+                        logger.debug("ClientConnection: going to send clients this response "+response);
                         outputStream.write(response.toString().getBytes());
                     }
                 } catch (IOException e) {
@@ -150,14 +151,14 @@ public class ClientConnection implements Runnable, Serializable {
                 ECSMessage metadata = null;
                 try {
                     metadata = kvServer.getECS().requestMetadata();
-                    logger.debug("ClientConnection: going to send clients metadata: "+metadata.getDetails());
 //                    System.out.println(metadata.getMessageType());
 //                    System.out.println(metadata.getDetails());
                 } catch (IOException e) {
                     logger.error("Fail to request for Metadata from server: ", e);
                     return new KVMessageImpl(KVMessage.StatusType.FAILED, null, "Server Side Error");
                 }
-                return new KVMessageImpl(KVMessage.StatusType.KEYRANGE_SUCCESS, null, metadata.getDetails());
+                logger.debug("ClientConnection: going to send clients metadata: "+metadata.getDetails());
+                return new KVMessageImpl(KVMessage.StatusType.KEYRANGE_SUCCESS, metadata.getDetails(), "/r/n"/*metadata.getDetails() */);
             default:
                 logger.error("Received an unknown message status: " + message.getStatus());
                 return new KVMessageImpl(KVMessage.StatusType.FAILED, message.getKey(), "Unknown status");

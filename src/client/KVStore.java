@@ -52,7 +52,8 @@ public class KVStore implements KVCommInterface, Runnable {
 			try {
 				// Wait for a message from the server
 				KVMessage response = KVMessageImpl.toKVMessage(in);
-				logger.info("Received response from server: " + response.getStatus());
+				//maybe we don't need to send the kvmesage, just string to client
+				logger.info("Received response from server: " + response);
 
 				// Add the response to the queue
 				responseQueue.put(response);
