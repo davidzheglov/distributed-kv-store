@@ -189,7 +189,8 @@ public class ECSConnection extends Thread{
 //            logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
 
 //            System.out.println(response.getMessageType());
-//            System.out.println(response.getDetails());
+            System.out.println("FLAG2 " + response.getDetails());
+
             return response;
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
