@@ -37,13 +37,7 @@ public class ClientConnection implements Runnable, Serializable {
                     if(message != null) {
                         logger.info("Received a new message: " + message);
                         KVMessage response = processMessage(message);
-                        logger.debug("ClientConnection: going to send clients this response :"+response);
-                        StringBuilder normalResponse = new StringBuilder();
-                        normalResponse.append(response.getStatus()).append(" ").append(response.getValue());
-                        System.out.println(normalResponse.toString());
-                        logger.info("ClientConnection: sending response: "+normalResponse.toString());
-                        String normalStringResponse = normalResponse.toString();
-                        outputStream.write(normalStringResponse.getBytes());
+                        outputStream.write(response.toString().getBytes());
                     }
                 } catch (IOException e) {
                     logger.error("Error in reading a new message: ", e);
