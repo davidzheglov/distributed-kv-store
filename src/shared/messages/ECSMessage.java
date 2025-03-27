@@ -142,7 +142,6 @@ public class ECSMessage implements IECSMessage {
                 break;
             case KEYRANGE_SUCCESS:
                 msg.setDetails(parts.length > 1 ? parts[1] : null);
-                System.out.println(msg.details);
                 break;
             case FAILURE:
                 msg.setErrorMessage(parts.length > 1 ? parts[1] : null);
@@ -164,7 +163,6 @@ public class ECSMessage implements IECSMessage {
     public String toString() {
         StringBuilder sb = new StringBuilder();
         sb.append(messageType);
-
         switch (messageType) {
             case INIT:
 //            case UPDATE_METADATA:

@@ -298,6 +298,7 @@ public class ECSNode extends Thread implements IECSNode {
         try {
             // Proceed only if receiving both complete
             assert(blockingQueue.take().getMessageType() == IECSMessage.Status_ECS_Type.TRANSFER_COMPLETE);
+//            logger.debug("Receive response: ");
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
@@ -328,7 +329,7 @@ public class ECSNode extends Thread implements IECSNode {
         String msg = "LOCK";
         sendMsg(msg);
         try {
-            assert(blockingQueue.take().getMessageType() == IECSMessage.Status_ECS_Type.SERVER_LOCKED);
+            blockingQueue.take();
             logger.debug("ECSNode: received ECSClient LOCKACK");
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
