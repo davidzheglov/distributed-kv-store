@@ -104,6 +104,33 @@ public class DatabaseDriver implements IDatabaseDriver {
         return null;
     }
 
+    public List<String> showAll() {
+        String sql_stmt = "SELECT * FROM keyValue";
+        List<String> results = new ArrayList<>();
+        PreparedStatement pstmt = null;
+        try {
+            pstmt = conn.prepareStatement(sql_stmt);
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        try (ResultSet rs = pstmt.executeQuery()) {
+            while (rs.next()) {
+                StringBuilder sb = new StringBuilder();
+                sb.append(rs.getString("hex_hash"))
+                        .append(",")
+                        .append(rs.getString("key"))
+                        .append(",")
+                        .append(rs.getString("value"))
+                        .append(";");
+                results.add(sb.toString());
+            }
+        }
+     catch (SQLException e) {
+        throw new RuntimeException(e);
+    }
+        return results;
+    }
+
     public List<String> findKeyWithHash(String rangeFrom, String rangeTo) {
         //if (rangeFrom > rangeTo)
         String sql;

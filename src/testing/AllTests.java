@@ -27,7 +27,7 @@ public class AllTests {
 //		clientSuite.addTestSuite(ConnectionTest.class);
 		clientSuite.addTestSuite(InteractionTest.class); 
 //		clientSuite.addTestSuite(AdditionalTest.class); // needs to be run independently
-//		clientSuite.addTestSuite(ECSKVServerTest.class);
+//		clientSuite.addTestSuite(M2AdditionalTest.class);
 		return clientSuite;
 	}
 	

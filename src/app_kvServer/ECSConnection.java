@@ -185,13 +185,8 @@ public class ECSConnection extends Thread{
         String msg = "KEYRANGE";
         sendMsg(msg);
         try {
-            ECSMessage response = responseQueue.take();
-//            logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
-
-//            System.out.println(response.getMessageType());
-            System.out.println("FLAG2 " + response.getDetails());
-
-            return response;
+            // logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
+            return responseQueue.take();
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }

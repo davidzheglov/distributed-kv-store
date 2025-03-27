@@ -2,13 +2,18 @@ package client;
 
 import app_kvClient.KVClient;
 import org.apache.log4j.Logger;
+import shared.HashHelper;
+import shared.ServerNodes.ServerNode;
+import shared.ServerNodes.StringToTreeMapConverter;
 import shared.messages.KVMessage;
 import shared.messages.KVMessageImpl;
 
 import java.io.*;
 import java.net.Socket;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -22,6 +27,8 @@ public class KVStore implements KVCommInterface, Runnable {
 	private Set<KVClient> interfaces;
 	private boolean running;
 	private BlockingQueue<KVMessage> responseQueue;
+	TreeMap<String, ServerNode> nodes;
+
 	public KVStore(String address, int port) {
 		this.address = address;
 		this.port = port;
@@ -33,17 +40,23 @@ public class KVStore implements KVCommInterface, Runnable {
 	@Override
 	public void connect() throws IOException {
 		try {
-			socket = new Socket(address, port);
-			out = socket.getOutputStream();
-			in = socket.getInputStream();
+			constructSocket();
 			logger.info("Connection established to " + address + ":" + port);
-
+			initializeIOStreams();
 			// Start a thread to listen for server responses
 			new Thread(this).start();
 		} catch (IOException e) {
 			logger.error("Connection could not be established!", e);
 			throw e;
 		}
+	}
+	public void constructSocket() throws IOException {
+		socket = new Socket(address, port);
+		logger.info("Connection established to " + address + ":" + port);
+	}
+	public void initializeIOStreams() throws IOException{
+		out = socket.getOutputStream();
+		in = socket.getInputStream();
 	}
 
 	@Override
@@ -56,35 +69,36 @@ public class KVStore implements KVCommInterface, Runnable {
 				logger.info("Received response from server: " + response);
 
 				// Add the response to the queue
-				responseQueue.put(response);
+				if(response != null) responseQueue.put(response);
 
 				// Notify all registered clients
-				notifyClients(response);
+//				notifyClients(response);
 
 			} catch (IOException e) {
-				if (isRunning()) {
-					logger.error("Connection lost!", e);
-					try {
-						tearDownConnection();
-						for (KVClient client : interfaces) {
-							client.handleStatus(SocketStatus.CONNECTION_LOST);
-						}
-					} catch (IOException ioe) {
-						logger.error("Unable to close connection!", ioe);
-					}
-				}
-				break;
+
+//				if (isRunning()) {
+//					logger.error("Connection lost!", e);
+//					try {
+//						tearDownConnection();
+//						for (KVClient client : interfaces) {
+//							client.handleStatus(SocketStatus.CONNECTION_LOST);
+//						}
+//					} catch (IOException ioe) {
+//						logger.error("Unable to close connection!", ioe);
+//					}
+//				}
+//				break;
 			} catch (InterruptedException e) {
 				logger.error("Interrupted while waiting to add response to queue!", e);
 			}
 		}
 	}
 
-	public void notifyClients(KVMessage response) {
-		for (KVClient client : interfaces) {
-			client.handleMessage(response);
-		}
-	}
+//	public void notifyClients(KVMessage response) {
+//		for (KVClient client : interfaces) {
+//			client.handleMessage(response);
+//		}
+//	}
 
 	@Override
 	public synchronized void disconnect() {
@@ -117,7 +131,26 @@ public class KVStore implements KVCommInterface, Runnable {
 
 		// Wait for the server's response from the queue
 		try {
-			return responseQueue.take();
+			KVMessage response =  responseQueue.take();
+			if (response.getStatus() == KVMessage.StatusType.SERVER_NOT_RESPONSIBLE) {
+				logger.info("Server not responsible for key: " + key);
+				KVMessage metadataResponse = requestKeyRange();
+				nodes = StringToTreeMapConverter.convert(metadataResponse.getKey());
+				String hashKey = HashHelper.toMD5Hash(key);
+				Map.Entry<String, ServerNode> serverAtSuccessorNode = nodes.higherEntry(hashKey);
+				if (serverAtSuccessorNode == null) {
+					serverAtSuccessorNode = nodes.firstEntry();
+				}
+				closeIOStreams();
+				closeSocket();
+				address = serverAtSuccessorNode.getValue().getHost();
+				port = serverAtSuccessorNode.getValue().getPort();
+				constructSocket();
+				initializeIOStreams();
+				sendMsg(msg);
+				response = responseQueue.take();
+			}
+			return response;
 		} catch (InterruptedException e) {
 			logger.error("Interrupted while waiting for server response!", e);
 			throw new IOException("Failed to receive server response", e);
@@ -137,7 +170,26 @@ public class KVStore implements KVCommInterface, Runnable {
 
 		// Wait for the server's response from the queue
 		try {
-			return responseQueue.take();
+			KVMessage response =  responseQueue.take();
+			if (response.getStatus() == KVMessage.StatusType.SERVER_NOT_RESPONSIBLE) {
+				logger.info("Server not responsible for key: " + key);
+				KVMessage metadataResponse = requestKeyRange();
+				nodes = StringToTreeMapConverter.convert(metadataResponse.getKey());
+				String hashKey = HashHelper.toMD5Hash(key);
+				Map.Entry<String, ServerNode> serverAtSuccessorNode = nodes.higherEntry(hashKey);
+				if (serverAtSuccessorNode == null) {
+					serverAtSuccessorNode = nodes.firstEntry();
+				}
+				closeIOStreams();
+				closeSocket();
+				address = serverAtSuccessorNode.getValue().getHost();
+				port = serverAtSuccessorNode.getValue().getPort();
+				constructSocket();
+				initializeIOStreams();
+				sendMsg(msg);
+				response = responseQueue.take();
+			}
+			return response;
 		} catch (InterruptedException e) {
 			logger.error("Interrupted while waiting for server response!", e);
 			throw new IOException("Failed to receive server response", e);
@@ -173,23 +225,32 @@ public class KVStore implements KVCommInterface, Runnable {
 		setRunning(false);
 		logger.info("Tearing down the connection ...");
 		if (socket != null) {
-			try {
-				in.close();
-			} catch (IOException e) {
-				logger.error("Error closing input stream", e);
-			}
-			try {
-				out.close();
-			} catch (IOException e) {
-				logger.error("Error closing output stream", e);
-			}
-			try {
-				socket.close();
-			} catch (IOException e) {
-				logger.error("Error closing socket", e);
-			}
+			closeIOStreams();
+			closeSocket();
 			socket = null;
 			logger.info("Connection closed!");
 		}
 	}
+
+	public void closeIOStreams() {
+		try {
+			in.close();
+		} catch (IOException e) {
+			logger.error("Error closing input stream", e);
+		}
+		try {
+			out.close();
+		} catch (IOException e) {
+			logger.error("Error closing output stream", e);
+		}
+	}
+
+	public void closeSocket() {
+		try {
+			socket.close();
+		} catch (IOException e) {
+			logger.error("Error closing socket", e);
+		}
+	}
 }
+

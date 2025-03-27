@@ -464,5 +464,8 @@ public class KVServer extends Thread implements IKVServer {
 		});
 	}
 
+	public void printDB() {
+		dbDriver.showAll().forEach((System.out::println));
+	}
 
 }

@@ -121,6 +121,13 @@ public class KVClient implements IKVClient {
         } else if (tokens[0].equals("help")) {
             printHelp();
 
+        } else if (tokens[0].equals("keyrange")) {
+            try {
+                KVMessage response = kvStore.requestKeyRange();
+                System.out.println(PROMPT + "Server response: " + response);
+            } catch (IOException e) {
+                logger.error("Failed to request key range", e);
+            }
         } else {
             printError("Unknown command");
             printHelp();
@@ -191,6 +198,9 @@ public class KVClient implements IKVClient {
         }
     }
 
+    public void reConnect() {
+//        kvStore = new KVStore();
+    }
 
     public void handleStatus(KVCommInterface.SocketStatus status) {
         if (status == KVCommInterface.SocketStatus.CONNECTED) {
