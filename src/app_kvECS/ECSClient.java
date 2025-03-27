@@ -76,7 +76,7 @@ public class ECSClient extends Thread implements IECSClient {
             try {
                 Socket KVServer = ECS.accept();
                 lock.lock();
-                logger.debug(Thread.currentThread()+": run() is holding the lock");
+                logger.debug(Thread.currentThread()+": run() is holding the lock in ECSClient");
                 while(!idle) {
                     operation.await();
                 }
@@ -84,8 +84,8 @@ public class ECSClient extends Thread implements IECSClient {
                 ECSNode node = new ECSNode(this, KVServer);
                 addNode(node);
                 idle = true;
-                operation.signalAll();
-                logger.debug(Thread.currentThread()+": run() releases the lock");
+                operation.signal();
+                logger.debug(Thread.currentThread()+": run() releases the lock in ECSClient");
                 lock.unlock();
 //                new Thread() {
 //                    @Override
@@ -124,7 +124,7 @@ public class ECSClient extends Thread implements IECSClient {
     @Override
     public boolean removeNode(ECSNode node) {
         lock.lock();
-        logger.debug(Thread.currentThread()+": removeNode() is holding the lock");
+        logger.debug(Thread.currentThread()+": removeNode() is holding the lock in ECSClient");
         if(!idle) {
             try {
                 operation.await();
@@ -142,7 +142,7 @@ public class ECSClient extends Thread implements IECSClient {
         }
         nodes.remove(node.getNodeHashVal());
         idle = true;
-        operation.signalAll();
+        operation.signal();
         lock.unlock();
 //        logger.info("ECSClient: node "+node.getNodeName()+" removed");
         logger.debug(Thread.currentThread()+": removeNode() released the lock");
@@ -184,16 +184,16 @@ public class ECSClient extends Thread implements IECSClient {
 //    }
 
     private void transportMsg(ECSNode senderNode, ECSNode receiverNode, String rangeTo) {
-        logger.debug("ECSClient: Send lock to receiverNode");
+//        logger.debug("ECSClient: Send lock to receiverNode");
         receiverNode.lock();
-        logger.debug("ECSClient: Send lock to senderNode");
+//        logger.debug("ECSClient: Send lock to senderNode");
         senderNode.lock();
         String dest = receiverNode.getNodeHost()+":"+receiverNode.getNodePort();
         receiverNode.setUpIncoming();
         senderNode.transfer(rangeTo, dest);
         receiverNode.unlock();
         senderNode.unlock();
-        logger.info("ECSClient: Transfer complete acknowledged");
+//        logger.info("ECSClient: Transfer complete acknowledged");
     }
 
 //    public void broadcastMetadata() {

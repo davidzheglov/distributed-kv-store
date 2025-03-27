@@ -142,6 +142,7 @@ public class ECSMessage implements IECSMessage {
                 break;
             case KEYRANGE_SUCCESS:
                 msg.setDetails(parts.length > 1 ? parts[1] : null);
+                System.out.println(msg.details);
                 break;
             case FAILURE:
                 msg.setErrorMessage(parts.length > 1 ? parts[1] : null);
@@ -149,6 +150,7 @@ public class ECSMessage implements IECSMessage {
             case CONNECT:
                 msg.setHostName(parts.length > 1 ? parts[1] : null);
                 msg.setHostPort(parts.length > 2 ? parts[2] : null);
+                break;
         }
         return msg;
     }
@@ -189,6 +191,10 @@ public class ECSMessage implements IECSMessage {
             case CONNECT:
                 if (hostName != null && hostPort != null) {
                     sb.append(" ").append(hostName).append(" ").append(hostPort);
+                }
+            case KEYRANGE_SUCCESS:
+                if (details != null) {
+                    sb.append(" ").append(details);
                 }
             default:
                 break;

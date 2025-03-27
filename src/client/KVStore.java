@@ -52,7 +52,7 @@ public class KVStore implements KVCommInterface, Runnable {
 			try {
 				// Wait for a message from the server
 				KVMessage response = KVMessageImpl.toKVMessage(in);
-				//maybe we don't need to send the kvmesage, just string to client
+				//maybe we don't need to send the kvmessage, just string to client
 				logger.info("Received response from server: " + response);
 
 				// Add the response to the queue
@@ -105,7 +105,6 @@ public class KVStore implements KVCommInterface, Runnable {
         } catch (IOException e) {
             logger.error("Fail to send message: ", e);
         }
-
     }
 
 	@Override

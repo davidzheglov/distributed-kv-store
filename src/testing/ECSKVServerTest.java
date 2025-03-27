@@ -185,4 +185,37 @@ public class ECSKVServerTest extends TestCase {
 //            Thread.sleep(2000);
 //        }
 //    }
+
+    @Test
+    public void testNTSSetup() throws IOException, InterruptedException {
+        KVServer server1 = new KVServer(50000, 10, "FIFO");
+        Thread.sleep(2000);
+        KVServer server2 = new KVServer(50001, 10, "FIFO");
+        Thread.sleep(2000);
+        KVServer server3 = new KVServer(50002, 10, "FIFO");
+        Thread.sleep(2000);
+        KVServer server4 = new KVServer(50003, 10, "FIFO");
+        Thread.sleep(2000);
+        KVServer server5 = new KVServer(50004, 10, "FIFO");
+        Thread.sleep(2000);
+        Thread.sleep(4000);
+        KVStore client1 = new KVStore("localhost", 50000);
+        client1.connect();
+        client1.disconnect();
+        KVStore client2 = new KVStore("localhost", 50001);
+        client2.connect();
+        client2.disconnect();
+        KVStore client3 = new KVStore("localhost", 50002);
+        client3.connect();
+        client3.disconnect();
+        KVStore client4 = new KVStore("localhost", 50003);
+        client4.connect();
+        client4.disconnect();
+        KVStore client5 = new KVStore("localhost", 50004);
+        client5.connect();
+        client5.disconnect();
+        client1.connect();
+        System.out.println("Client receives keyrange: "+client1.requestKeyRange().getValue());
+
+    }
 }
