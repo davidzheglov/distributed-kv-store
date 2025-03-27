@@ -99,12 +99,9 @@ public class KVStore implements KVCommInterface, Runnable {
 		}
 	}
 
-	public void sendMsg(String msg) {
-        try {
+	public void sendMsg(String msg) throws IOException {
+
             out.write(msg.getBytes());
-        } catch (IOException e) {
-            logger.error("Fail to send message: ", e);
-        }
     }
 
 	@Override
@@ -147,7 +144,7 @@ public class KVStore implements KVCommInterface, Runnable {
 		}
 	}
 
-	public KVMessage requestKeyRange() {
+	public KVMessage requestKeyRange() throws IOException {
 		String msg = "KEYRANGE";
 		sendMsg(msg);
 		logger.info("KVClient: send KEYRANGE request");

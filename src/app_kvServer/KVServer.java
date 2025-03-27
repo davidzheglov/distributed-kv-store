@@ -58,7 +58,7 @@ public class KVServer extends Thread implements IKVServer {
 		this.cacheSize = cacheSize;
 		this.strategy = strategy;
 		this.cache = new Cache(cacheSize, strategy); // Initialize cache
-		dbDriver = new DatabaseDriver(dbdir);
+		dbDriver = new DatabaseDriver(dbdir, Integer.toString(KVServer.port));
         try {
             dbDriver.connect();
         } catch (IOException e) {

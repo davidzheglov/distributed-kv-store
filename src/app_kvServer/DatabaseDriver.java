@@ -15,8 +15,15 @@ public class DatabaseDriver implements IDatabaseDriver {
     private Connection conn;
     public static final String HEX_ALL_F = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"; // 16 bytes (32 hex chars)
     public static final String HEX_ALL_0 = "00000000000000000000000000000000"; // 16 bytes (32 hex chars)
-    public DatabaseDriver(Path filePath) {
+    private String serverName = "default";
+
+    public String getServerName() {
+        return serverName;
+    }
+
+    public DatabaseDriver(Path filePath, String serverName) {
         this.filePath = filePath;
+        this.serverName = serverName;
     }
 
     public boolean connect() throws IOException {
@@ -30,7 +37,7 @@ public class DatabaseDriver implements IDatabaseDriver {
         if(!Files.exists(filePath)) {
             Files.createDirectories(filePath);
         }
-        String dbfile = filePath.toString() + "/KV.db";
+        String dbfile = filePath.toString() + "/KV-" + getServerName() +".db";
         String url = "jdbc:sqlite:" + dbfile;
 
         try {

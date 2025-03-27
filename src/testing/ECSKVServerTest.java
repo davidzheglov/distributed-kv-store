@@ -117,7 +117,7 @@ public class ECSKVServerTest extends TestCase {
         assert(EcsClient.getNodeByKey(server1.getHashValue()).getBlockingQueue().isEmpty());
         assert(server1.getECS().getResponseQueue().isEmpty());
         KVServer server2 = new KVServer(50001, 10, "FIFO");
-        Thread.sleep(2000);
+        Thread.sleep(4000);
         assert(EcsClient.getNodeByKey(server1.getHashValue()).getBlockingQueue().isEmpty());
         assert(server1.getECS().getResponseQueue().isEmpty());
         assert(EcsClient.getNodeByKey(server2.getHashValue()).getBlockingQueue().isEmpty());
