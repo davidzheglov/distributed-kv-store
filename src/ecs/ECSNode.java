@@ -330,7 +330,6 @@ public class ECSNode extends Thread implements IECSNode {
         sendMsg(msg);
         try {
             blockingQueue.take();
-            logger.debug("ECSNode: received ECSClient LOCKACK");
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
@@ -341,7 +340,7 @@ public class ECSNode extends Thread implements IECSNode {
         sendMsg(msg);
         try {
 //            System.out.println(blockingQueue.take());
-            assert(blockingQueue.take().getMessageType() == IECSMessage.Status_ECS_Type.SERVER_UNLOCKED);
+            blockingQueue.take();
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
@@ -356,7 +355,7 @@ public class ECSNode extends Thread implements IECSNode {
         String msg = "SETUP_INCOMING";
         sendMsg(msg);
         try {
-            assert(blockingQueue.take().getMessageType() == IECSMessage.Status_ECS_Type.SETUP_SUCCESS);
+            blockingQueue.take();
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
