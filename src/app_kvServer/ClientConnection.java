@@ -150,6 +150,7 @@ public class ClientConnection implements Runnable, Serializable {
                 ECSMessage metadata = null;
                 try {
                     metadata = kvServer.getECS().requestMetadata();
+                    logger.debug("ClientConnection: going to send clients metadata: "+metadata.getDetails());
 //                    System.out.println(metadata.getMessageType());
 //                    System.out.println(metadata.getDetails());
                 } catch (IOException e) {
