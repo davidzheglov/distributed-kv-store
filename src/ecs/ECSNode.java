@@ -213,9 +213,9 @@ public class ECSNode extends Thread implements IECSNode {
                 new Thread() {
                     @Override
                     public void run() {
-                        logger.debug("Going to call removeNode() in ECSNode...");
+//                        logger.debug("Going to call removeNode() in ECSNode...");
                         ECS.removeNode(ECSNode.this);
-                        logger.debug("Going to call removeNode() in ECSNode...");
+//                        logger.debug("Going to call removeNode() in ECSNode...");
                         closeConfirm();
                     }
                 }.start();
@@ -329,6 +329,7 @@ public class ECSNode extends Thread implements IECSNode {
         sendMsg(msg);
         try {
             assert(blockingQueue.take().getMessageType() == IECSMessage.Status_ECS_Type.SERVER_LOCKED);
+            logger.debug("ECSNode: received ECSClient LOCKACK");
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }

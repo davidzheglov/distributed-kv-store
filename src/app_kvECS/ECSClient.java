@@ -184,7 +184,9 @@ public class ECSClient extends Thread implements IECSClient {
 //    }
 
     private void transportMsg(ECSNode senderNode, ECSNode receiverNode, String rangeTo) {
+        logger.debug("ECSClient: Send lock to receiverNode");
         receiverNode.lock();
+        logger.debug("ECSClient: Send lock to senderNode");
         senderNode.lock();
         String dest = receiverNode.getNodeHost()+":"+receiverNode.getNodePort();
         receiverNode.setUpIncoming();
