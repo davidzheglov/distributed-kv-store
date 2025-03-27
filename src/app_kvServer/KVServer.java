@@ -347,7 +347,6 @@ public class KVServer extends Thread implements IKVServer {
 	}
 
 	@Override
-	// TODO simulate crash
 	public void kill() {
 		ECS.closeNotify();
 		logger.info("KVServer: going to close down");
@@ -361,12 +360,7 @@ public class KVServer extends Thread implements IKVServer {
     }
 
 	@Override
-	// TODO graceful shutdown
 	public void close() {
-		// must wait until all ECS-related cmd, such as transfer, initalize, to complete
-//		while(busy) {
-//
-//		}
 		ECS.closeNotify();
 		logger.info("KVServer: going to close down");
 		running = false;
@@ -465,7 +459,7 @@ public class KVServer extends Thread implements IKVServer {
 		Runtime.getRuntime().addShutdownHook(new Thread() {
 			@Override
 			public void run() {
-				server.kill();
+				server.close();
 			}
 		});
 	}
