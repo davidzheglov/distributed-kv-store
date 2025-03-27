@@ -4,7 +4,6 @@ import app_kvECS.ECSClient;
 import logger.LogSetup;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
-import org.junit.Assert;
 import shared.HashHelper;
 import shared.messages.ECSMessage;
 import shared.messages.IECSMessage;
@@ -126,7 +125,6 @@ public class ECSNode extends Thread implements IECSNode {
                 receiveMsg = true;
                 if(msg != null) {
                     logger.info("ECSNode receives "+msg);
-                    assert (blockingQueue.isEmpty());
                     blockingQueue.put(msg);
                     handleMsg(msg);
                 }
@@ -165,9 +163,6 @@ public class ECSNode extends Thread implements IECSNode {
             server = null;
             logger.info("ECS to Server connection closed");
         }
-//        assert is == null;
-//        assert os == null;
-//        assert server.isClosed();
     }
 
     // Abandoned, use ECSMessage format
@@ -271,7 +266,7 @@ public class ECSNode extends Thread implements IECSNode {
         String msg = "INIT " + hashValue + " " + prevNodeHashValue;
         sendMsg(msg);
         try {
-            assert(blockingQueue.take().getMessageType() == IECSMessage.Status_ECS_Type.SUCCESS);
+            blockingQueue.take();
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
@@ -297,7 +292,7 @@ public class ECSNode extends Thread implements IECSNode {
         sendMsg(msg);
         try {
             // Proceed only if receiving both complete
-            assert(blockingQueue.take().getMessageType() == IECSMessage.Status_ECS_Type.TRANSFER_COMPLETE);
+            blockingQueue.take();
 //            logger.debug("Receive response: ");
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
