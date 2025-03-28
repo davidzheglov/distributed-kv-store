@@ -142,33 +142,6 @@ public class M2AdditionalTest extends TestCase {
         server1.close();
     }
 
-//    @Test
-//    public void testServerNotResponsible() throws Exception {
-//        KVServer server1 = new KVServer(50000, 10, "FIFO");
-//        Thread.sleep(1000);
-//        KVServer server2 = new KVServer(50001, 10, "FIFO");
-//        Thread.sleep(1000);
-//        if (server1.isInRange("foo")) {
-//            KVStore client1 = new KVStore("localhost", 50001);
-//            client1.connect();
-//            assert (client1.put("foo", "bar").getStatus() == KVMessage.StatusType.SERVER_NOT_RESPONSIBLE);
-//            Thread.sleep(1000);
-//            client1.disconnect();
-//            assert (server1.inStorage("foo"));
-//            server1.clearStorage();
-//        } else if (server2.isInRange("foo")) {
-//            KVStore client1 = new KVStore("localhost", 50000);
-//            client1.connect();
-//            assert (client1.put("foo", "bar").getStatus() == KVMessage.StatusType.SERVER_NOT_RESPONSIBLE);
-//            Thread.sleep(1000);
-//            client1.disconnect();
-//            assert (server2.inStorage("foo"));
-//            server2.clearStorage();
-//        }
-//        server1.close();
-//        server2.close();
-//    }
-
     @Test
     public void testGetKeyRange() throws Exception {
         KVServer server1 = new KVServer(50000, 10, "FIFO");
