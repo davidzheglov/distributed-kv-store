@@ -495,23 +495,24 @@ public class KVServer extends Thread implements IKVServer {
                     if (msgs[0].equals("REGISTER")) {
                         if (msgs[1].equals("client")) {
                             // Handle client connection in a new thread
+							clientSocket.setSoTimeout(0);
                             ClientConnection clientConnection = new ClientConnection(clientSocket, this);
                             new Thread(clientConnection).start();
                             clientConnections.add(clientConnection);
-							clientSocket.setSoTimeout(0);
                         } else if (msgs[1].equals("transfer")) {
+							clientSocket.setSoTimeout(0);
                             new IncomingTransfer(this, clientSocket);
-							clientSocket.setSoTimeout(0);
                         } else if (msgs[1].equals("replica1")) {
+							clientSocket.setSoTimeout(0);
                             replicas[0] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
-							clientSocket.setSoTimeout(0);
                         } else if (msgs[1].equals("replica2")) {
-                            replicas[1] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
 							clientSocket.setSoTimeout(0);
+                            replicas[1] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
                         }
                         os.write("REGISTER_SUCCESS".getBytes());
                     }
                 } catch (SocketTimeoutException ex) {
+					clientSocket.setSoTimeout(0);
                     ClientConnection clientConnection = new ClientConnection(clientSocket, this);
                     new Thread(clientConnection).start();
                     clientConnections.add(clientConnection);
