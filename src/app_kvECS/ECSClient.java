@@ -136,13 +136,13 @@ public class ECSClient extends Thread implements IECSClient {
         node.init();
 
         logger.info("Broadcasting new write and read metadata from ECS to all server nodes");
-        broadcastWriteMetadata();
-        try {
-            Thread.sleep(5);
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        }
-        broadcastReadMetadata();
+//        broadcastWriteMetadata();
+//        try {
+//            Thread.sleep(5);
+//        } catch (InterruptedException e) {
+//            throw new RuntimeException(e);
+//        }
+//        broadcastReadMetadata();
         return node;
     }
 
@@ -173,13 +173,13 @@ public class ECSClient extends Thread implements IECSClient {
         logger.debug(Thread.currentThread()+": removeNode() released the lock");
 
         logger.info("Broadcasting new write and read metadata from ECS to all server nodes");
-        broadcastWriteMetadata();
-        try {
-            Thread.sleep(5);
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        }
-        broadcastReadMetadata();
+//        broadcastWriteMetadata();
+//        try {
+//            Thread.sleep(5);
+//        } catch (InterruptedException e) {
+//            throw new RuntimeException(e);
+//        }
+//        broadcastReadMetadata();
         return true;
     }
 
