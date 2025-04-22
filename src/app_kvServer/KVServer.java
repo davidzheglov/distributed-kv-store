@@ -13,6 +13,7 @@ import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
@@ -476,36 +477,48 @@ public class KVServer extends Thread implements IKVServer {
 			running = true;
 
 			while (running) {
-				try {
-					Socket clientSocket = serverSocket.accept();
-					logger.info("New connection from " + clientSocket.getInetAddress());
-					InputStream is = clientSocket.getInputStream();
-					OutputStream os = clientSocket.getOutputStream();
-					// read msg
-					KVMessage msg = KVMessageImpl.toKVMessage(is);
-					if(msg.getStatus() == KVMessage.StatusType.REGISTER) {
-						if(msg.getKey().equals("client")){
-							// Handle client connection in a new thread
-							ClientConnection clientConnection = new ClientConnection(clientSocket, this);
-							new Thread(clientConnection).start();
-							clientConnections.add(clientConnection);
-						}
-						else if(msg.getKey().equals("transfer")) {
-							new IncomingTransfer(this, clientSocket);
-						}
-						else if(msg.getKey().equals("replica1")) {
-							replicas[0] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
-						}
-						else if(msg.getKey().equals("replica2")) {
-							replicas[1] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
-						}
-						os.write("REGISTER_SUCCESS".getBytes());
+                Socket clientSocket = null;
+                try {
+                    clientSocket = serverSocket.accept();
+                    logger.info("New connection from " + clientSocket.getInetAddress());
+                    InputStream is = clientSocket.getInputStream();
+                    OutputStream os = clientSocket.getOutputStream();
+                    // read msg
+                    clientSocket.setSoTimeout(500); //
+					byte[] bytes = new byte[1024];
+					int len = is.read(bytes);
+					if(len == -1) {
+						continue;
 					}
-
-				} catch (IOException e) {
-					if(!serverSocket.isClosed()) logger.error("Error accepting client connection: ", e);
-				}
-			}
+					String tmp = new String(bytes, 0, len);
+					String[] msgs = tmp.split("\\s+");
+                    if (msgs[0].equals("REGISTER")) {
+                        if (msgs[1].equals("client")) {
+                            // Handle client connection in a new thread
+                            ClientConnection clientConnection = new ClientConnection(clientSocket, this);
+                            new Thread(clientConnection).start();
+                            clientConnections.add(clientConnection);
+							clientSocket.setSoTimeout(0);
+                        } else if (msgs[1].equals("transfer")) {
+                            new IncomingTransfer(this, clientSocket);
+							clientSocket.setSoTimeout(0);
+                        } else if (msgs[1].equals("replica1")) {
+                            replicas[0] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
+							clientSocket.setSoTimeout(0);
+                        } else if (msgs[1].equals("replica2")) {
+                            replicas[1] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
+							clientSocket.setSoTimeout(0);
+                        }
+                        os.write("REGISTER_SUCCESS".getBytes());
+                    }
+                } catch (SocketTimeoutException ex) {
+                    ClientConnection clientConnection = new ClientConnection(clientSocket, this);
+                    new Thread(clientConnection).start();
+                    clientConnections.add(clientConnection);
+                } catch (IOException e) {
+                    if (!serverSocket.isClosed()) logger.error("Error accepting client connection: ", e);
+                }
+            }
 		} catch (IOException e) {
 			logger.error("Error starting server: ", e);
 		}
