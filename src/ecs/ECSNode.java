@@ -252,7 +252,7 @@ public class ECSNode extends Thread implements IECSNode {
 
     private void sendMsg(String msg) {
         try {
-            logger.info("ECSNode sends "+msg);
+            logger.info("ECSNode sends "+msg+" to "+nodeHost);
             os.write(msg.getBytes());
         } catch (IOException e) {
             logger.error("ECSNode: Fail to send message: "+msg, e);
