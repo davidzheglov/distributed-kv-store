@@ -122,7 +122,9 @@ public class ClientConnection implements Runnable, Serializable {
                     try {
                         if(kvServer.putKV(key, value)){ // Insert or update the key-value pair
                             for(CoordinatorConnection replica: kvServer.getReplicas()) {
-                                replica.replication(key, value);
+                                if(replica != null) {
+                                    replica.replication(key, value);
+                                }
                             }
                             if (keyExists) {
                                 // Key already existed, so this is an update
