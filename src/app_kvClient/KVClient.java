@@ -128,6 +128,13 @@ public class KVClient implements IKVClient {
             } catch (IOException e) {
                 logger.error("Failed to request key range", e);
             }
+        } else if (tokens[0].equals("keyrange_read")) {
+            try {
+                KVMessage response = kvStore.requestKeyRangeRead();
+                System.out.println(PROMPT + "Server response: " + response);
+            } catch (IOException e) {
+                logger.error("Failed to request key range", e);
+            }
         } else {
             printError("Unknown command");
             printHelp();
@@ -233,7 +240,7 @@ public class KVClient implements IKVClient {
     }
 
     @Override
-    public void newConnection(String hostname, int port) throws UnknownHostException, IOException {
+    public void newConnection(String hostname, int port) throws IOException {
         kvStore = new KVStore(hostname, port);
         kvStore.addInterface(this);
         kvStore.connect();

@@ -13,62 +13,40 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class IncomingTransfer extends Thread implements Runnable {
-    private ServerSocket receivingSocket;
-    private Socket sendingSocket;
+//    private ServerSocket receivingSocket;
+//    private Socket sendingSocket;
+    private Socket socket;
     private KVServer kvServer;
     private final static Logger logger = Logger.getRootLogger();
-    private final static int TRANSFER_PORT = 12345; //Must use this port, and this port must not be used by others
-    private static InetAddress address;
-    private boolean running = false;
+//    private final static int TRANSFER_PORT = 12345; //Must use this port, and this port must not be used by others
+//    private static InetAddress address;
+//    private boolean running = false;
     private OutputStream out;
     private InputStream in;
 
 
 
-    IncomingTransfer(KVServer kvServer) {
+    IncomingTransfer(KVServer kvServer, Socket socket) {
         this.kvServer = kvServer;
-        try {
-            address = InetAddress.getByName(KVServer.getBindAddr());
-        } catch (UnknownHostException e) {
-            throw new RuntimeException(e);
-        }
-        try {
-            receivingSocket = new ServerSocket(TRANSFER_PORT, 50, address);
-            logger.info("Incoming transfer socket created");
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        this.socket = socket;
         this.start();
     }
     public void run() {
-        running = true;
         try {
-            sendingSocket = receivingSocket.accept();
-            logger.info("Transfer connection established from: "
-                    + sendingSocket.getRemoteSocketAddress());
-            out = sendingSocket.getOutputStream();
-            in = sendingSocket.getInputStream();
+            out = socket.getOutputStream();
+            in = socket.getInputStream();
+            logger.info("New connection established with transfer server: " + socket.getInetAddress());
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-//        while (running) {
-            try {
-                List<String> receivedData = receiveTransferData();
-                kvServer.storeTransferred(receivedData);
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            } finally {
-                closeConnection();
-            }
-//        }
-    }
-
-    public boolean isRunning() {
-        return running;
-    }
-
-    public void setRunning(boolean running) {
-        this.running = running;
+        try {
+            List<String> receivedData = receiveTransferData();
+            kvServer.storeTransferred(receivedData);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        } finally {
+            closeConnection();
+        }
     }
 
     private List<String> receiveTransferData() throws IOException {
@@ -100,10 +78,7 @@ public class IncomingTransfer extends Thread implements Runnable {
         return kvTriples;
     }
     private void closeConnection() {
-        running = false;
         try {
-            if (sendingSocket != null) sendingSocket.close();
-            if (receivingSocket != null) receivingSocket.close();
             if (out != null) out.close();
             if (in != null) in.close();
         } catch (IOException e) {

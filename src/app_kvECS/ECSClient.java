@@ -27,25 +27,25 @@ public class ECSClient extends Thread implements IECSClient {
 //    private static boolean close_able;
 
     private static TreeMap<String, ECSNode> nodes = new TreeMap<String, ECSNode>() {
-        @Override
-        public String toString() {
-            StringBuilder stb = new StringBuilder();
-            for (Map.Entry<String, ECSNode> entry : this.entrySet()) {
-                ECSNode node = entry.getValue();
-                String[] nodeHashRange = node.getNodeHashRange();
-                String nodeAddr = node.getNodeHost();
-                String nodePort = Integer.toString(node.getNodePort());
-                stb.append(nodeHashRange[0])
-                        .append(",")
-                        .append(nodeHashRange[1])
-                        .append(",")
-                        .append(nodeAddr)
-                        .append(":")
-                        .append(nodePort)
-                        .append(";");
-            }
-            return stb.toString();
-        }
+//        @Override
+//        public String toString() {
+//            StringBuilder stb = new StringBuilder();
+//            for (Map.Entry<String, ECSNode> entry : this.entrySet()) {
+//                ECSNode node = entry.getValue();
+//                String[] nodeHashRange = node.getNodeHashRange();
+//                String nodeAddr = node.getNodeHost();
+//                String nodePort = Integer.toString(node.getNodePort());
+//                stb.append(nodeHashRange[0])
+//                        .append(",")
+//                        .append(nodeHashRange[1])
+//                        .append(",")
+//                        .append(nodeAddr)
+//                        .append(":")
+//                        .append(nodePort)
+//                        .append(";");
+//            }
+//            return stb.toString();
+//        }
     };
     private static int port = 8080; // default port number 8080
     private static InetAddress bindAddr;
@@ -103,6 +103,22 @@ public class ECSClient extends Thread implements IECSClient {
         }
     }
 
+    private void broadcastWriteMetadata() {
+        String writeMetadata = getWriteMetadata();
+        for (Map.Entry<String, ECSNode> entry : nodes.entrySet()) {
+            ECSNode node = entry.getValue();
+            node.sendWriteMetadata(writeMetadata);
+        }
+    }
+
+    private void broadcastReadMetadata() {
+        String readMetadata = getReadMetadata();
+        for (Map.Entry<String, ECSNode> entry : nodes.entrySet()) {
+            ECSNode node = entry.getValue();
+            node.sendReadMetadata(readMetadata);
+        }
+    }
+
     @Override
     public ECSNode addNode(ECSNode node) {
 //        rehashing = true;
@@ -118,6 +134,10 @@ public class ECSClient extends Thread implements IECSClient {
             node.setPrevNodeHashValue(previousNode.getNodeHashVal());
         }
         node.init();
+
+        logger.info("Broadcasting new write and read metadata from ECS to all server nodes");
+        broadcastWriteMetadata();
+        broadcastReadMetadata();
         return node;
     }
 
@@ -146,6 +166,10 @@ public class ECSClient extends Thread implements IECSClient {
         lock.unlock();
 //        logger.info("ECSClient: node "+node.getNodeName()+" removed");
         logger.debug(Thread.currentThread()+": removeNode() released the lock");
+
+        logger.info("Broadcasting new write and read metadata from ECS to all server nodes");
+        broadcastWriteMetadata();
+        broadcastReadMetadata();
         return true;
     }
 
@@ -183,13 +207,60 @@ public class ECSClient extends Thread implements IECSClient {
 //        return node;
 //    }
 
+    public String getWriteMetadata() {
+        StringBuilder stb = new StringBuilder();
+        for (Map.Entry<String, ECSNode> entry : nodes.entrySet()) {
+            ECSNode node = entry.getValue();
+            String[] nodeHashRange = node.getNodeHashRange();
+            String nodeAddr = node.getNodeHost();
+            String nodePort = Integer.toString(node.getNodePort());
+            stb.append(nodeHashRange[0])
+                    .append(",")
+                    .append(nodeHashRange[1])
+                    .append(",")
+                    .append(nodeAddr)
+                    .append(":")
+                    .append(nodePort)
+                    .append(";");
+        }
+        return stb.toString();
+    }
+
+    public String getReadMetadata() {
+        StringBuilder stb = new StringBuilder();
+        for (Map.Entry<String, ECSNode> entry : nodes.entrySet()) {
+            ECSNode node = entry.getValue();
+            String[] nodeHashRange = {null, node.getNodeHashVal()};
+            if(nodes.size() == 1) {
+                nodeHashRange[0] = node.getPrevNodeHashValue();
+            }
+            else if(nodes.size() == 2) {
+                nodeHashRange[0] = getPreviousNode(node).getPrevNodeHashValue();
+            }
+            else {
+                nodeHashRange[0] = getPreviousNode(getPreviousNode(node)).getPrevNodeHashValue();
+            }
+            String nodeAddr = node.getNodeHost();
+            String nodePort = Integer.toString(node.getNodePort());
+            stb.append(nodeHashRange[0])
+                    .append(",")
+                    .append(nodeHashRange[1])
+                    .append(",")
+                    .append(nodeAddr)
+                    .append(":")
+                    .append(nodePort)
+                    .append(";");
+        }
+        return stb.toString();
+    }
+
     private void transportMsg(ECSNode senderNode, ECSNode receiverNode, String rangeTo) {
 //        logger.debug("ECSClient: Send lock to receiverNode");
         receiverNode.lock();
 //        logger.debug("ECSClient: Send lock to senderNode");
         senderNode.lock();
         String dest = receiverNode.getNodeHost()+":"+receiverNode.getNodePort();
-        receiverNode.setUpIncoming();
+//        receiverNode.setUpIncoming();
         senderNode.transfer(rangeTo, dest);
         receiverNode.unlock();
         senderNode.unlock();

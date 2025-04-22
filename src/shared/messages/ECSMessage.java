@@ -138,9 +138,8 @@ public class ECSMessage implements IECSMessage {
                 msg.setDestinationServer(parts.length > 2 ? parts[2] : null);
                 break;
             case SUCCESS:
-                msg.setDetails(parts.length > 1 ? parts[1] : null);
-                break;
-            case KEYRANGE_SUCCESS:
+            case KEYRANGE_UPDATE:
+            case KEYRANGE_READ_UPDATE:
                 msg.setDetails(parts.length > 1 ? parts[1] : null);
                 break;
             case FAILURE:
@@ -190,7 +189,8 @@ public class ECSMessage implements IECSMessage {
                 if (hostName != null && hostPort != null) {
                     sb.append(" ").append(hostName).append(" ").append(hostPort);
                 }
-            case KEYRANGE_SUCCESS:
+            case KEYRANGE_READ_UPDATE:
+            case KEYRANGE_UPDATE:
                 if (details != null) {
                     sb.append(" ").append(details);
                 }

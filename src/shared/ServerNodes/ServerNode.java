@@ -18,4 +18,8 @@ public class ServerNode {
     public int getPort() {
         return port;
     }
+
+    public String[] getHashRange() {
+        return hashRange;
+    }
 }

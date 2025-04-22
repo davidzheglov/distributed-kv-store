@@ -30,7 +30,6 @@ public class ClientConnection implements Runnable, Serializable {
             outputStream = clientSocket.getOutputStream();
             inputStream = clientSocket.getInputStream();
             logger.info("New connection established with client: " + clientSocket.getInetAddress());
-
             while (isRunning()) {
                 try {
                     KVMessage message = KVMessageImpl.toKVMessage(inputStream);
@@ -81,7 +80,7 @@ public class ClientConnection implements Runnable, Serializable {
                     if(!checkKeyValid(key)) {
                         return new KVMessageImpl(KVMessage.StatusType.FAILED, "Key size exceed limit: 20 Bytes");
                     }
-                    if (!(kvServer.isInRange(key)))
+                    if (!(kvServer.isInReadRange(key)))
                     {
                         return new KVMessageImpl(KVMessage.StatusType.SERVER_NOT_RESPONSIBLE);
                     }
@@ -89,6 +88,11 @@ public class ClientConnection implements Runnable, Serializable {
                     if (valueStored != null) {
                         return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, key, valueStored);
                     } else {
+                        kvServer.getCoordinator1().update();
+                        kvServer.getCoordinator2().update();
+                        valueStored = kvServer.getKV(key);
+                        if (valueStored != null)
+                            return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, key, valueStored);
                         return new KVMessageImpl(KVMessage.StatusType.GET_ERROR, key);
                     }
                 } catch (Exception e) {
@@ -117,6 +121,9 @@ public class ClientConnection implements Runnable, Serializable {
                     // Handle PUT or UPDATE
                     try {
                         if(kvServer.putKV(key, value)){ // Insert or update the key-value pair
+                            for(CoordinatorConnection replica: kvServer.getReplicas()) {
+                                replica.replication(key, value);
+                            }
                             if (keyExists) {
                                 // Key already existed, so this is an update
                                 return new KVMessageImpl(KVMessage.StatusType.PUT_UPDATE, key, value);
@@ -147,20 +154,11 @@ public class ClientConnection implements Runnable, Serializable {
                     }
                 }
             case KEYRANGE:
-                ECSMessage metadata = null;
-                try {
-                    metadata = kvServer.getECS().requestMetadata();
-//                    System.out.println(metadata.getMessageType());
-//                    System.out.println(metadata.getDetails());
-//                    logger.debug("CLIENTCONNECTION FLAG1: " + metadata.getDetails());
-                    return new KVMessageImpl(KVMessage.StatusType.KEYRANGE_SUCCESS, null, metadata.getDetails());
-                } catch (IOException e) {
-                    logger.error("Fail to request for Metadata from server: ", e);
-                    return new KVMessageImpl(KVMessage.StatusType.FAILED, null, "Server Side Error");
-                }
-//                logger.debug("ClientConnection: going to send clients metadata: "+metadata.getDetails());
-//                String keyrange = metadata.getDetails();
-
+                String metadata_string = kvServer.getWriteMetadataAsString();
+                return new KVMessageImpl(KVMessage.StatusType.KEYRANGE_SUCCESS, metadata_string);
+            case KEYRANGE_READ:
+                String read_metadata_string = kvServer.getReadMetadataAsString();
+                return new KVMessageImpl(KVMessage.StatusType.KEYRANGE_SUCCESS, read_metadata_string);
             default:
                 logger.error("Received an unknown message status: " + message.getStatus());
                 return new KVMessageImpl(KVMessage.StatusType.FAILED, message.getKey(), "Unknown status");

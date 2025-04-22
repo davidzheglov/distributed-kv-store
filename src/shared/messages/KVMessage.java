@@ -22,7 +22,10 @@ public interface KVMessage {
 		Hence, from the client’s perspective, the storage server is stopped for serving requests */
 		KEYRANGE,
 		KEYRANGE_SUCCESS, /* returns the ranges and their corresponding KVServers*/
-		FAILED
+		KEYRANGE_READ,
+		FAILED,
+		REGISTER, // for identify the incoming connection: client/transfer/replica1/replica
+		REGISTER_SUCCESS // ACK
 	}
 
 	/**

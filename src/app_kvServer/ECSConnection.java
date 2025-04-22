@@ -1,17 +1,16 @@
 package app_kvServer;
 
-import logger.LogSetup;
-import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
+import shared.ServerNodes.ServerNode;
+import shared.ServerNodes.StringToTreeMapConverter;
 import shared.messages.ECSMessage;
 import shared.messages.IECSMessage;
-import shared.messages.KVMessage;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
-import java.util.Arrays;
+import java.util.TreeMap;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.locks.Condition;
@@ -108,7 +107,6 @@ public class ECSConnection extends Thread{
 //                logger.info("ECSConnection: Initiating transfer of data to "+msg.getDestinationServer());
                 responseQueue.take();
 //                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
-
                 break;
             case LOCK:
                 server.lock();
@@ -121,15 +119,20 @@ public class ECSConnection extends Thread{
                 serverUnlocked();
                 responseQueue.take();
 //                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
-
                 break;
-            case KEYRANGE_SUCCESS:
+            case KEYRANGE_UPDATE:
+                TreeMap<String, ServerNode> writeMetadata = StringToTreeMapConverter.convert(msg.getDetails());
+                server.updateMetadataAndCoordinatorKnowledge(writeMetadata);
                 break;
-            case SETUP_INCOMING:
-                handleSetup();
-                responseQueue.take();
-//                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
+            case KEYRANGE_READ_UPDATE:
+                TreeMap<String, ServerNode> readMetadata = StringToTreeMapConverter.convert(msg.getDetails());
+                server.updateReadMetadata(readMetadata);
                 break;
+//            case SETUP_INCOMING:
+//                handleSetup();
+//                responseQueue.take();
+////                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
+//                break;
             case CLOSE_CONFIRM:
                 lock.lock();
                 responseQueue.take();
@@ -140,16 +143,15 @@ public class ECSConnection extends Thread{
             default:
                 responseQueue.take();
 //                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
-
                 logger.error("ECSConnection: Received unknown message type: "+ messageType);
         }
     }
 
-    private void handleSetup() {
-        server.receiveTransfer();
-        String message = "SETUP_SUCCESS";
-        sendMsg(message);
-    }
+//    private void handleSetup() {
+//        server.receiveTransfer();
+//        String message = "SETUP_SUCCESS";
+//        sendMsg(message);
+//    }
 
     private void sendMsg(String msg) {
         try {
@@ -180,8 +182,19 @@ public class ECSConnection extends Thread{
         }
     }
 
-    public ECSMessage requestMetadata() throws IOException {
+    public ECSMessage requestWriteMetadata() throws IOException {
         String msg = "KEYRANGE";
+        sendMsg(msg);
+        try {
+            // logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
+            return responseQueue.take();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public ECSMessage requestReadMetadata() throws IOException {
+        String msg = "KEYRANGE_READ";
         sendMsg(msg);
         try {
             // logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");

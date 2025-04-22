@@ -36,6 +36,7 @@ public class ServerConnection {
         catch (Exception e) {
             logger.error(e);
         }
+        register();
 //        this.start();
     }
     public void waitForAck() {
@@ -106,6 +107,19 @@ public class ServerConnection {
         return kvServer;
     }
 
+    public void register() {
+        try {
+            out.write("REGISTER transfer".getBytes());
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        byte[] ack = new byte[1024];
+        try {
+            in.read(ack); // block here until receiving the REGISTER_SUCCESS
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
 
     public void sendValue(String kvTriple) {
         try {

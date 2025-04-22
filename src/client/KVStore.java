@@ -45,6 +45,7 @@ public class KVStore implements KVCommInterface, Runnable {
 			initializeIOStreams();
 			// Start a thread to listen for server responses
 			new Thread(this).start();
+			register();
 		} catch (IOException e) {
 			logger.error("Connection could not be established!", e);
 			throw e;
@@ -114,8 +115,7 @@ public class KVStore implements KVCommInterface, Runnable {
 	}
 
 	public void sendMsg(String msg) throws IOException {
-
-            out.write(msg.getBytes());
+		out.write(msg.getBytes());
     }
 
 	@Override
@@ -147,6 +147,7 @@ public class KVStore implements KVCommInterface, Runnable {
 				port = serverAtSuccessorNode.getValue().getPort();
 				constructSocket();
 				initializeIOStreams();
+				register();
 				sendMsg(msg);
 				response = responseQueue.take();
 			}
@@ -186,6 +187,7 @@ public class KVStore implements KVCommInterface, Runnable {
 				port = serverAtSuccessorNode.getValue().getPort();
 				constructSocket();
 				initializeIOStreams();
+				register();
 				sendMsg(msg);
 				response = responseQueue.take();
 			}
@@ -195,6 +197,17 @@ public class KVStore implements KVCommInterface, Runnable {
 			throw new IOException("Failed to receive server response", e);
 		}
 	}
+
+	public void register() throws IOException {
+		String msg = "REGISTER client";
+		sendMsg(msg);
+        try {
+            responseQueue.take();
+        } catch (InterruptedException e) {
+			logger.error("Interrupted while waiting for server response!", e);
+			throw new IOException("Failed to receive server response", e);
+        }
+    }
 
 	public KVMessage requestKeyRange() throws IOException {
 		String msg = "KEYRANGE";
@@ -208,6 +221,20 @@ public class KVStore implements KVCommInterface, Runnable {
 			throw new RuntimeException("Failed to receive server response", e);
 		}
     }
+
+	public KVMessage requestKeyRangeRead() throws IOException {
+		String msg = "KEYRANGE_READ";
+		sendMsg(msg);
+		logger.info("KVClient: send KEYRANGE_READ request");
+
+		try {
+			return responseQueue.take();
+		} catch (InterruptedException e) {
+			logger.error("Interrupted while waiting for server response!", e);
+			throw new RuntimeException("Failed to receive server response", e);
+		}
+	}
+
 
 	public synchronized boolean isRunning() {
 		return running;

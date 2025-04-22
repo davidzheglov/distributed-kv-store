@@ -1,8 +1,6 @@
 package ecs;
 
 import app_kvECS.ECSClient;
-import logger.LogSetup;
-import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import shared.HashHelper;
 import shared.messages.ECSMessage;
@@ -12,11 +10,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.math.BigInteger;
-import java.net.InetAddress;
 import java.net.Socket;
-import java.net.UnknownHostException;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -224,7 +219,12 @@ public class ECSNode extends Thread implements IECSNode {
                 break;
             case KEYRANGE:
                 receiveMsg = false;
-                sendMetadata(ECS.getNodes().toString());
+                sendWriteMetadata(ECS.getWriteMetadata());
+                blockingQueue.take();
+                break;
+            case KEYRANGE_READ:
+                receiveMsg = false;
+                sendReadMetadata(ECS.getReadMetadata());
                 blockingQueue.take();
                 break;
             case CONNECT:
@@ -239,8 +239,8 @@ public class ECSNode extends Thread implements IECSNode {
                 lock.unlock();
 //                logger.debug("ECSNode for "+getNodeName()+" initialized");
                 break;
-            case SETUP_SUCCESS:
-                break;
+//            case SETUP_SUCCESS:
+//                break;
             default:
                 receiveMsg = false;
                 blockingQueue.take();
@@ -315,8 +315,13 @@ public class ECSNode extends Thread implements IECSNode {
 //        sendMsg(msg);
 //    }
 
-    public void sendMetadata(String metadata) {
-        String msg = "KEYRANGE_SUCCESS "+metadata;
+    public void sendWriteMetadata(String metadata) {
+        String msg = "KEYRANGE_UPDATE "+metadata;
+        sendMsg(msg);
+    }
+
+    public void sendReadMetadata(String metadata) {
+        String msg = "KEYRANGE_READ_UPDATE "+metadata;
         sendMsg(msg);
     }
 

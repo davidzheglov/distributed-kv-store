@@ -11,8 +11,9 @@ public interface IECSMessage {
 //        UPDATE_METADATA,    // Update metadata of a server
         LOCK,               // Lock a server for writes
         UNLOCK,             // Unlock a server
-        KEYRANGE_SUCCESS, //ecs sent the key range to the server
-        SETUP_INCOMING,
+        KEYRANGE_UPDATE, //ecs sent the key range to the server
+        KEYRANGE_READ_UPDATE,
+//        SETUP_INCOMING,
         CLOSE_CONFIRM,      // Permit server to close down
 
         // Responses from KVServer to ECS
@@ -25,7 +26,8 @@ public interface IECSMessage {
         SERVER_LOCKED,      // Server has been locked
         SERVER_UNLOCKED,     // Server has been unlocked
         CLOSE,               // Tell ECS that it is going to close
-        KEYRANGE,            // request for metadata
+        KEYRANGE,            // request for write(put) metadata
+        KEYRANGE_READ,       // request for read(get) metadata
         SETUP_SUCCESS
     }
 }
