@@ -484,7 +484,7 @@ public class KVServer extends Thread implements IKVServer {
                     InputStream is = clientSocket.getInputStream();
                     OutputStream os = clientSocket.getOutputStream();
                     // read msg
-                    clientSocket.setSoTimeout(500); //
+                    clientSocket.setSoTimeout(100); //
 					byte[] bytes = new byte[1024];
 					int len = is.read(bytes);
 					if(len == -1) {

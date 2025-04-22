@@ -45,6 +45,7 @@ public class CoordinatorConnection extends Thread{
         try {
             is = replica.getInputStream();
             os = replica.getOutputStream();
+            logger.info("New connection established with transfer server: " + replica.getInetAddress());
         } catch (IOException e) {
             throw new RuntimeException(e);
         }

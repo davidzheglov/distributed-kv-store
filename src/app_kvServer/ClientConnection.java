@@ -76,7 +76,7 @@ public class ClientConnection implements Runnable, Serializable {
         switch (message.getStatus()) {
             case GET:
                 try {
-                    logger.info("Received a GET message: " + message.getStatus());
+//                    logger.info("Received a GET message: " + message.getStatus());
                     if(!checkKeyValid(key)) {
                         return new KVMessageImpl(KVMessage.StatusType.FAILED, "Key size exceed limit: 20 Bytes");
                     }
@@ -101,7 +101,7 @@ public class ClientConnection implements Runnable, Serializable {
                 }
 
             case PUT:
-                logger.info("Received a PUT message: " + message.getStatus());
+//                logger.info("Received a PUT message: " + message.getStatus());
                 if (kvServer.isServerWriteLock())
                 {
                     return new KVMessageImpl(KVMessage.StatusType.SERVER_WRITE_LOCK, "Server is locked for write requests");
