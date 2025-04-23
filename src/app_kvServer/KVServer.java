@@ -395,6 +395,8 @@ public class KVServer extends Thread implements IKVServer {
 		}
 		updateCoordinator2(coordinator2.getValue().getHost(), coordinator2.getValue().getPort());
 
+		logger.info("WriteMetadata updated");
+
 //		readRangeFrom = writeMetadata.lowerKey(coordinator2.getKey());
 	}
 
@@ -413,6 +415,7 @@ public class KVServer extends Thread implements IKVServer {
                 } catch (IOException e) {
                     throw new RuntimeException(e);
                 }
+				logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
             }
 		}
 	}
@@ -432,6 +435,7 @@ public class KVServer extends Thread implements IKVServer {
                 } catch (IOException e) {
                     throw new RuntimeException(e);
                 }
+				logger.info("Set Coordinator2 as "+coordinator2_IP+" "+coordinator2_Port);
             }
 		}
 	}
@@ -440,6 +444,7 @@ public class KVServer extends Thread implements IKVServer {
 		this.readMetadata = readMetadata;
 		ServerNode node = readMetadata.get(HashValue);
 		readRangeFrom = node.getHashRange()[0];
+		logger.info("ReadMetadata updated");
 	}
 
 	public void closeServer() {
