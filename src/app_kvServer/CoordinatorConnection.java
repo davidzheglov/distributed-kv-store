@@ -56,7 +56,7 @@ public class CoordinatorConnection extends Thread{
             try {
                 len = is.read(bytes);
             } catch (IOException e) {
-                logger.error("Connection close during reading data", e);
+//                logger.error("Connection close during reading data", e);
                 closeConnection();
             }
             if(len == -1) {
@@ -67,7 +67,7 @@ public class CoordinatorConnection extends Thread{
                 try {
                     sendAllKVinRange();
                 } catch (IOException e) {
-                    logger.error("Connection close during transfer data", e);
+//                    logger.error("Connection close during transfer data", e);
                     closeConnection();
                 }
             }
