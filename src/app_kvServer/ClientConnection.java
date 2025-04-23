@@ -1,5 +1,6 @@
 package app_kvServer;
 
+import app_kvECS.ECSClient;
 import org.apache.log4j.Logger;
 import shared.messages.ECSMessage;
 import shared.messages.KVMessage;

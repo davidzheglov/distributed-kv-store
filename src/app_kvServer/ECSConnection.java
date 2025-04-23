@@ -66,13 +66,17 @@ public class ECSConnection extends Thread{
                     handleMsg(msg);
                 }
             } catch (Exception e) {
-                if(inputStream != null) logger.error("Fail to receive message: ", e); // Ignore this, testing
+                if(inputStream != null) {
+                    logger.error("Fail to receive message: ", e); // Ignore this, testing
+                    close();
+                }
             }
         }
     }
 
     public void close() {
         try {
+            server.setECS(null);
             inputStream.close();
             outputStream.close();
             ECS.close();

@@ -71,6 +71,7 @@ public class ReplicaConnection extends Thread{
                 receivedData = receiveTransferData();
             } catch (Exception e) {
 //                throw new RuntimeException(e);
+                logger.error("Connection close during transfer data", e);
                 continue;
             }
             kvServer.storeTransferred(receivedData);

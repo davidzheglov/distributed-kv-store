@@ -562,7 +562,9 @@ public class KVServer extends Thread implements IKVServer {
 
 	@Override
 	public void close() {
-		ECS.closeNotify();
+		if(ECS != null) {
+			ECS.closeNotify();
+		}
 		logger.info("KVServer: going to close down");
 		running = false;
 		dbDriver.disconnect();
@@ -571,8 +573,10 @@ public class KVServer extends Thread implements IKVServer {
 				connection.setRunning(false);
 			}
 			logger.info("ClientConnection sessions closed.");
-			ECS.close();
-			logger.info("Server to ECS connection closed");
+			if(ECS != null) {
+				ECS.close();
+				logger.info("Server to ECS connection closed");
+			}
 			if (serverSocket != null) {
 				serverSocket.close();
 				logger.info("Server socket closed.");
@@ -580,6 +584,10 @@ public class KVServer extends Thread implements IKVServer {
 		} catch (IOException e) {
 			logger.error("Error closing server socket: ", e);
 		}
+	}
+
+	public void setECS(ECSConnection ECS) {
+		this.ECS = ECS;
 	}
 
 	public static String getBindAddr() {
