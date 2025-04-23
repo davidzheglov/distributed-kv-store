@@ -411,14 +411,16 @@ public class KVServer extends Thread implements IKVServer {
 				coordinator1.closeConnection();
 			}
 			if(coordinator1_IP != null && coordinator1_Port != -1) {
+				logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
 				coordinator1 = new ReplicaConnection(this, coordinator1_IP, coordinator1_Port);
+				logger.debug("Connected to Coordinator1");
 				coordinator1.register("replica1");
+				logger.debug("Register accomplished");
                 try {
                     coordinator1.update();
                 } catch (IOException e) {
 					logger.error("failed to update coordinator1!", e);
 				}
-				logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
             }
 		}
 		else {
@@ -435,14 +437,16 @@ public class KVServer extends Thread implements IKVServer {
 				coordinator2.closeConnection();
 			}
 			if(coordinator2_IP != null & coordinator2_Port != -1) {
+				logger.info("Set Coordinator2 as "+coordinator2_IP+" "+coordinator2_Port);
 				coordinator2 = new ReplicaConnection(this, coordinator2_IP, coordinator2_Port);
+				logger.debug("Connected to Coordinator2");
 				coordinator2.register("replica2");
+				logger.debug("Register accomplished");
                 try {
                     coordinator2.update();
                 } catch (IOException e) {
                     logger.error("failed to update coordinator2!", e);
                 }
-				logger.info("Set Coordinator2 as "+coordinator2_IP+" "+coordinator2_Port);
             }
 			else {
 				logger.debug("No update for Coordinator2");

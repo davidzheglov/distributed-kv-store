@@ -100,6 +100,7 @@ public class ReplicaConnection extends Thread{
 
     public void update() throws IOException {
         os.write("UPDATE".getBytes());
+        logger.info("Request for update");
     }
 
     private List<String> receiveTransferData() throws Exception {
