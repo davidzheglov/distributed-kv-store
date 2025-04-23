@@ -415,8 +415,8 @@ public class KVServer extends Thread implements IKVServer {
                 try {
                     coordinator1.update();
                 } catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
+					logger.error("failed to update coordinator1!", e);
+				}
 				logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
             }
 			else {
@@ -439,7 +439,7 @@ public class KVServer extends Thread implements IKVServer {
                 try {
                     coordinator2.update();
                 } catch (IOException e) {
-                    throw new RuntimeException(e);
+                    logger.error("failed to update coordinator2!", e);
                 }
 				logger.info("Set Coordinator2 as "+coordinator2_IP+" "+coordinator2_Port);
             }
