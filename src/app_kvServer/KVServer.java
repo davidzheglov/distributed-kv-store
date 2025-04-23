@@ -529,6 +529,7 @@ public class KVServer extends Thread implements IKVServer {
                             replicas[1] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
                         }
                         os.write("REGISTER_SUCCESS".getBytes());
+						logger.info("send REGISTER_SUCCESS acknowledgement to "+clientSocket.getInetAddress());
                     }
                 } catch (SocketTimeoutException ex) {
 					clientSocket.setSoTimeout(0);
