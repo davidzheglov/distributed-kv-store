@@ -123,10 +123,12 @@ public class ECSConnection extends Thread{
             case KEYRANGE_UPDATE:
                 TreeMap<String, ServerNode> writeMetadata = StringToTreeMapConverter.convert(msg.getDetails());
                 server.updateMetadataAndCoordinatorKnowledge(writeMetadata);
+                responseQueue.take();
                 break;
             case KEYRANGE_READ_UPDATE:
                 TreeMap<String, ServerNode> readMetadata = StringToTreeMapConverter.convert(msg.getDetails());
                 server.updateReadMetadata(readMetadata);
+                responseQueue.take();
                 break;
 //            case SETUP_INCOMING:
 //                handleSetup();
@@ -182,27 +184,27 @@ public class ECSConnection extends Thread{
         }
     }
 
-    public ECSMessage requestWriteMetadata() throws IOException {
-        String msg = "KEYRANGE";
-        sendMsg(msg);
-        try {
-            // logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
-            return responseQueue.take();
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    public ECSMessage requestReadMetadata() throws IOException {
-        String msg = "KEYRANGE_READ";
-        sendMsg(msg);
-        try {
-            // logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
-            return responseQueue.take();
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        }
-    }
+//    public ECSMessage requestWriteMetadata() throws IOException {
+//        String msg = "KEYRANGE";
+//        sendMsg(msg);
+//        try {
+//            // logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
+//            return responseQueue.take();
+//        } catch (InterruptedException e) {
+//            throw new RuntimeException(e);
+//        }
+//    }
+//
+//    public ECSMessage requestReadMetadata() throws IOException {
+//        String msg = "KEYRANGE_READ";
+//        sendMsg(msg);
+//        try {
+//            // logger.debug("ECSConnection: take msg "+response.getMessageType()+" into responseQueue");
+//            return responseQueue.take();
+//        } catch (InterruptedException e) {
+//            throw new RuntimeException(e);
+//        }
+//    }
 
     public void success() {
         String msg = "SUCCESS";
