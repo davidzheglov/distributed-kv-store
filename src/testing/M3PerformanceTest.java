@@ -18,6 +18,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
 public class M3PerformanceTest {
@@ -141,10 +142,10 @@ public class M3PerformanceTest {
 @Test
 public void testMixedConcurrentThroughput() throws Exception {
     // ===== CONFIGURABLE PARAMETERS =====
-    final int TOTAL_OPERATIONS = 1000;       // Total operations to perform
-    final int THREAD_COUNT = 5;              // Number of concurrent threads
-    final double PUT_RATIO = 0.5;            // Ratio of PUT operations
-    final int EMAILS_TO_LOAD = 1000;         // Number of emails to load from dataset
+    final int TOTAL_OPERATIONS = 1000;
+    final int THREAD_COUNT = 5;
+    final double PUT_RATIO = 0.5;
+    final int EMAILS_TO_LOAD = 1000;
     // ===================================
 
     // Load email dataset
@@ -153,13 +154,15 @@ public void testMixedConcurrentThroughput() throws Exception {
 
     ExecutorService executor = Executors.newFixedThreadPool(THREAD_COUNT);
     final CountDownLatch latch = new CountDownLatch(THREAD_COUNT);
-    final AtomicInteger putOps = new AtomicInteger(0);
-    final AtomicInteger getOps = new AtomicInteger(0);
+
+    // Separate timers and counters
+    final AtomicLong totalPutTimeNanos = new AtomicLong(0);
+    final AtomicLong totalGetTimeNanos = new AtomicLong(0);
+    final AtomicInteger putCount = new AtomicInteger(0);
+    final AtomicInteger getCount = new AtomicInteger(0);
 
     // Shared keys for GET operations
     final ConcurrentHashMap<String, String> sharedKeys = new ConcurrentHashMap<>();
-
-    long startTime = System.currentTimeMillis();
 
     // Create and submit worker threads
     for (int i = 0; i < THREAD_COUNT; i++) {
@@ -174,16 +177,20 @@ public void testMixedConcurrentThroughput() throws Exception {
 
                 for (int j = 0; j < opsPerThread; j++) {
                     if (random.nextDouble() < PUT_RATIO || sharedKeys.isEmpty()) {
-                        // PUT operation
+                        // PUT operation with timing
+                        long startPut = System.nanoTime();
                         Map.Entry<String, String> entry = localEntries.get(j % localEntries.size());
                         threadClient.put(entry.getKey(), entry.getValue());
                         sharedKeys.put(entry.getKey(), entry.getValue());
-                        putOps.incrementAndGet();
+                        totalPutTimeNanos.addAndGet(System.nanoTime() - startPut);
+                        putCount.incrementAndGet();
                     } else {
-                        // GET operation
+                        // GET operation with timing
+                        long startGet = System.nanoTime();
                         String randomKey = sharedKeys.keys().nextElement();
                         threadClient.get(randomKey);
-                        getOps.incrementAndGet();
+                        totalGetTimeNanos.addAndGet(System.nanoTime() - startGet);
+                        getCount.incrementAndGet();
                     }
                 }
 
@@ -197,19 +204,23 @@ public void testMixedConcurrentThroughput() throws Exception {
     }
 
     latch.await();
-    long endTime = System.currentTimeMillis();
     executor.shutdown();
 
     // Calculate throughput metrics
-    double totalTimeSec = (endTime - startTime) / 1000.0;
-    double totalThroughput = (putOps.get() + getOps.get()) / totalTimeSec;
-    double putThroughput = putOps.get() / totalTimeSec;
-    double getThroughput = getOps.get() / totalTimeSec;
+    double totalPutTimeSec = totalPutTimeNanos.get() / 1_000_000_000.0;
+    double totalGetTimeSec = totalGetTimeNanos.get() / 1_000_000_000.0;
+
+    double putThroughput = putCount.get() / totalPutTimeSec;
+    double getThroughput = getCount.get() / totalGetTimeSec;
+    double totalThroughput = (putCount.get() + getCount.get()) /
+            ((totalPutTimeNanos.get() + totalGetTimeNanos.get()) / 1_000_000_000.0);
 
     System.out.println("\n=== Throughput Results ===");
-    System.out.printf("Total Throughput: %.2f ops/sec\n", totalThroughput);
-    System.out.printf("PUT Throughput:  %.2f ops/sec\n", putThroughput);
-    System.out.printf("GET Throughput:  %.2f ops/sec\n", getThroughput);
+    System.out.printf("PUT Throughput:  %.2f ops/sec (from %d operations)\n",
+            putThroughput, putCount.get());
+    System.out.printf("GET Throughput:  %.2f ops/sec (from %d operations)\n",
+            getThroughput, getCount.get());
+    System.out.printf("Combined Effective Throughput: %.2f ops/sec\n", totalThroughput);
 }
 
     private Map<String, String> loadEnronEmails(String datasetPath, int maxEmails) throws IOException {
