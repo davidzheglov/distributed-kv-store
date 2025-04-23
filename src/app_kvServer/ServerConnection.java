@@ -25,8 +25,9 @@ public class ServerConnection {
             this.host = host;
             this.port = port;
             this.clientSocket = new Socket(host, port);
+            logger.info("Connection to receiver established: "+host);
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            logger.error("Connection to receiver failed!");
         }
         this.kvServer = kvServer;
         try {

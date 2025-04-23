@@ -37,7 +37,7 @@ public class IncomingTransfer extends Thread implements Runnable {
             in = socket.getInputStream();
             logger.info("New connection established with transfer server: " + socket.getInetAddress());
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            logger.error("Connection to transfer server failed!");
         }
         try {
             List<String> receivedData = receiveTransferData();
