@@ -320,7 +320,8 @@ public class KVServer extends Thread implements IKVServer {
 				try {
 					this.putKV(key, value);
 				} catch (Exception e) {
-					throw new RuntimeException(e);
+					logger.error("receivedData error ",e);
+					break;
 				}
 			}
         }

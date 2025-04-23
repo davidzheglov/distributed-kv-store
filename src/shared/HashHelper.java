@@ -4,15 +4,13 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
 public class HashHelper {
-    private static MessageDigest md5 = null; // create md5 digest instance
-    static {
+    public static String toMD5Hash(String input) {
+        MessageDigest md5 = null;
         try {
             md5 = MessageDigest.getInstance("MD5");
         } catch (NoSuchAlgorithmException e) {
-            e.printStackTrace();
+            throw new RuntimeException(e);
         }
-    }
-    public static String toMD5Hash(String input) {
         byte[] byteArr = md5.digest(input.getBytes()); // generate 128 bits (16 bytes) hash value
         StringBuilder hs= new StringBuilder();
         String stmp="";
