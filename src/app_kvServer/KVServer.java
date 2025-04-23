@@ -404,6 +404,7 @@ public class KVServer extends Thread implements IKVServer {
 
 	public void updateCoordinator1(String coordinator1_IP, int coordinator1_Port) {
 		if((!Objects.equals(this.coordinator1_IP, coordinator1_IP)) || (this.coordinator1_Port != coordinator1_Port)) {
+			logger.debug("Compare Previous coordinator1: " + this.coordinator1_IP +" with new coordinator "+ coordinator1_IP);
 			this.coordinator1_IP = coordinator1_IP;
 			this.coordinator1_Port = coordinator1_Port;
 			if(coordinator1 != null) {
@@ -419,14 +420,14 @@ public class KVServer extends Thread implements IKVServer {
 				}
 				logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
             }
-			else {
-				logger.debug("No update for Coordinator1");
-			}
-
+		}
+		else {
+			logger.debug("No update for Coordinator1");
 		}
 	}
 
 	public void updateCoordinator2(String coordinator2_IP, int coordinator2_Port) {
+		logger.debug("Compare Previous coordinator2: " + this.coordinator2_IP +" with new coordinator "+ coordinator2_IP);
 		if((!Objects.equals(this.coordinator2_IP, coordinator2_IP)) || (this.coordinator2_Port != coordinator2_Port)) {
 			this.coordinator2_IP = coordinator2_IP;
 			this.coordinator2_Port = coordinator2_Port;
