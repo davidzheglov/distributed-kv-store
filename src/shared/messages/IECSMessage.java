@@ -28,6 +28,6 @@ public interface IECSMessage {
         CLOSE,               // Tell ECS that it is going to close
         KEYRANGE,            // request for write(put) metadata
         KEYRANGE_READ,       // request for read(get) metadata
-        SETUP_SUCCESS
+//        SETUP_SUCCESS
     }
 }

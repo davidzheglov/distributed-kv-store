@@ -176,6 +176,8 @@ public class ECSMessage implements IECSMessage {
                 }
                 break;
             case SUCCESS:
+            case KEYRANGE_READ_UPDATE:
+            case KEYRANGE_UPDATE:
                 if (details != null) {
                     sb.append(" ").append(details);
                 }
@@ -189,11 +191,7 @@ public class ECSMessage implements IECSMessage {
                 if (hostName != null && hostPort != null) {
                     sb.append(" ").append(hostName).append(" ").append(hostPort);
                 }
-            case KEYRANGE_READ_UPDATE:
-            case KEYRANGE_UPDATE:
-                if (details != null) {
-                    sb.append(" ").append(details);
-                }
+                break;
             default:
                 break;
         }
