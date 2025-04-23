@@ -416,6 +416,7 @@ public class KVServer extends Thread implements IKVServer {
 				logger.debug("Connected to Coordinator1");
 				coordinator1.register("replica1");
 				logger.debug("Register accomplished");
+				coordinator1.start();
                 try {
                     coordinator1.update();
                 } catch (IOException e) {
@@ -442,6 +443,7 @@ public class KVServer extends Thread implements IKVServer {
 				logger.debug("Connected to Coordinator2");
 				coordinator2.register("replica2");
 				logger.debug("Register accomplished");
+				coordinator2.start();
                 try {
                     coordinator2.update();
                 } catch (IOException e) {

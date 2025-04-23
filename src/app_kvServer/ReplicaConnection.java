@@ -45,7 +45,7 @@ public class ReplicaConnection extends Thread{
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        this.start();
+//        this.start();
     }
 
     public void register(String identity) {
