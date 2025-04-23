@@ -123,11 +123,13 @@ public class ECSConnection extends Thread{
             case KEYRANGE_UPDATE:
                 TreeMap<String, ServerNode> writeMetadata = StringToTreeMapConverter.convert(msg.getDetails());
                 server.updateMetadataAndCoordinatorKnowledge(writeMetadata);
+                success();
                 responseQueue.take();
                 break;
             case KEYRANGE_READ_UPDATE:
                 TreeMap<String, ServerNode> readMetadata = StringToTreeMapConverter.convert(msg.getDetails());
                 server.updateReadMetadata(readMetadata);
+                success();
                 responseQueue.take();
                 break;
 //            case SETUP_INCOMING:

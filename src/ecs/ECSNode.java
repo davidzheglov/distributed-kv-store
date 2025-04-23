@@ -318,21 +318,21 @@ public class ECSNode extends Thread implements IECSNode {
     public void sendWriteMetadata(String metadata) {
         String msg = "KEYRANGE_UPDATE "+metadata;
         sendMsg(msg);
-//        try {
-//            blockingQueue.take();
-//        } catch (InterruptedException e) {
-//            throw new RuntimeException(e);
-//        }
+        try {
+            blockingQueue.take();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public void sendReadMetadata(String metadata) {
         String msg = "KEYRANGE_READ_UPDATE "+metadata;
         sendMsg(msg);
-//        try {
-//            blockingQueue.take();
-//        } catch (InterruptedException e) {
-//            throw new RuntimeException(e);
-//        }
+        try {
+            blockingQueue.take();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public void lock() {
