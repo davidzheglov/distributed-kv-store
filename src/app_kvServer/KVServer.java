@@ -380,6 +380,7 @@ public class KVServer extends Thread implements IKVServer {
 		if (coordinator1 == null) {
 			coordinator1 = writeMetadata.lastEntry();
 		}
+		logger.debug("checking update for coordinator1...");
 		updateCoordinator1(coordinator1.getValue().getHost(), coordinator1.getValue().getPort());
 
 		if (writeMetadata.size() == 2) {
@@ -393,6 +394,7 @@ public class KVServer extends Thread implements IKVServer {
 		if (coordinator2 == null) {
 			coordinator2 = writeMetadata.lastEntry();
 		}
+		logger.debug("checking update for coordinator2...");
 		updateCoordinator2(coordinator2.getValue().getHost(), coordinator2.getValue().getPort());
 
 		logger.info("WriteMetadata updated");
@@ -417,6 +419,10 @@ public class KVServer extends Thread implements IKVServer {
                 }
 				logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
             }
+			else {
+				logger.debug("No update for Coordinator1");
+			}
+
 		}
 	}
 
@@ -437,6 +443,9 @@ public class KVServer extends Thread implements IKVServer {
                 }
 				logger.info("Set Coordinator2 as "+coordinator2_IP+" "+coordinator2_Port);
             }
+			else {
+				logger.debug("No update for Coordinator2");
+			}
 		}
 	}
 
