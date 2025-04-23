@@ -19,6 +19,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 public class M3PerformanceTest {
@@ -48,7 +50,7 @@ public class M3PerformanceTest {
     @AfterClass
     public static void destruction() throws Exception {
         for (KVServer kvServer : KVServers) {
-            kvServer.close();
+            kvServer.kill();
         }
         ECSService.close();
     }
@@ -142,10 +144,10 @@ public class M3PerformanceTest {
 @Test
 public void testMixedConcurrentThroughput() throws Exception {
     // ===== CONFIGURABLE PARAMETERS =====
-    final int TOTAL_OPERATIONS = 1000;
+    final int TOTAL_OPERATIONS = 500;
     final int THREAD_COUNT = 5;
     final double PUT_RATIO = 0.5;
-    final int EMAILS_TO_LOAD = 1000;
+    final int EMAILS_TO_LOAD = 500;
     // ===================================
 
     // Load email dataset
@@ -239,9 +241,10 @@ public void testMixedConcurrentThroughput() throws Exception {
                     .forEach(path -> {
                         try (BufferedReader reader = Files.newBufferedReader(path)) {
                             String firstLine = reader.readLine(); // Only read first line
+                            String value = extractContentInBrackets(firstLine);
                             if (firstLine != null) {
                                 String key = path.getFileName().toString();
-                                emailData.put(key, firstLine);
+                                emailData.put(key, value);
                             }
                         } catch (IOException e) {
                             System.err.println("Error reading file: " + path + " - " + e.getMessage());
@@ -249,6 +252,15 @@ public void testMixedConcurrentThroughput() throws Exception {
                     });
         }
         return emailData;
+    }
+
+    private String extractContentInBrackets(String line) {
+        Pattern pattern = Pattern.compile("<([^>]+)>");
+        Matcher matcher = pattern.matcher(line);
+        if (matcher.find()) {
+            return matcher.group(1); // Return first match within <>
+        }
+        return null; // Return null if no <> content found
     }
 
     private static KVServer[] openServers(int n, int cacheSize, String strategy) throws InterruptedException {

@@ -548,11 +548,13 @@ public class KVServer extends Thread implements IKVServer {
 		}
 	}
 
+
 	@Override
 	public void kill() {
-		ECS.closeNotify();
-		logger.info("KVServer: going to close down");
+//		ECS.closeNotify();
+//		logger.info("KVServer: going to close down");
 		running = false;
+		dbDriver.disconnect();
         try {
             serverSocket.close();
         } catch (IOException e) {
