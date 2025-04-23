@@ -556,7 +556,9 @@ public class KVServer extends Thread implements IKVServer {
 		running = false;
 		dbDriver.disconnect();
         try {
-            serverSocket.close();
+			if(serverSocket != null) {
+				serverSocket.close();
+			}
         } catch (IOException e) {
 			logger.info("Server socket closed.");
         }
