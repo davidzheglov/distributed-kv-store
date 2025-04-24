@@ -62,7 +62,7 @@ public class M3PerformanceTest {
         final double PUT_RATIO = 0.5;
         final int EMAILS_TO_LOAD = 500;
         final int CACHE_SIZE = 10;
-        final String STRATEGY = "FIFO";
+        final String STRATEGY = "LRU";
 
         System.out.println("Starting automated performance tests...");
         System.out.println("=====================================");
