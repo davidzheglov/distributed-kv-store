@@ -29,7 +29,7 @@ public class DatabaseDriver implements IDatabaseDriver {
     public boolean connect() throws IOException {
         try {
             Class.forName("org.sqlite.JDBC");
-            System.out.println("SQLite JDBC driver loaded successfully.");
+//            System.out.println("SQLite JDBC driver loaded successfully.");
         } catch (ClassNotFoundException e) {
             System.out.println("SQLite JDBC driver not found:" + e.getMessage());
             return false;
@@ -42,7 +42,7 @@ public class DatabaseDriver implements IDatabaseDriver {
 
         try {
             conn = DriverManager.getConnection(url);
-            System.out.println("Connection to SQLite has been established.");
+//            System.out.println("Connection to SQLite has been established.");
         } catch (SQLException e) {
             System.out.println(e.getMessage());
             return false;
@@ -79,7 +79,7 @@ public class DatabaseDriver implements IDatabaseDriver {
         try {
             if (conn != null) {
                 conn.close();
-                System.out.println("Connection to SQLite has been closed.");
+//                System.out.println("Connection to SQLite has been closed.");
             }
         } catch (SQLException e) {
             System.out.println(e.getMessage());

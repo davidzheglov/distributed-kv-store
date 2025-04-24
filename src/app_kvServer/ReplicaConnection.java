@@ -40,6 +40,10 @@ public class ReplicaConnection extends Thread{
         this.start();
     }
 
+    public Socket getReplica() {
+        return replica;
+    }
+
     @Override
     public void run() {
         try {

@@ -24,13 +24,13 @@ public class CoordinatorConnection extends Thread{
      */
     private static Logger logger = Logger.getRootLogger();
 
-    KVServer kvServer;
-    String coordinatorIP;
-    int coordinatorPort;
+    private KVServer kvServer;
+    private String coordinatorIP;
+    private int coordinatorPort;
 
-    Socket coordinator;
-    InputStream is;
-    OutputStream os;
+    private Socket coordinator;
+    private InputStream is;
+    private OutputStream os;
 
     boolean running;
 
@@ -70,15 +70,19 @@ public class CoordinatorConnection extends Thread{
             try {
                 receivedData = receiveTransferData();
             } catch (Exception e) {
-//                throw new RuntimeException(e);
-                logger.error("Connection close during transfer data", e);
-                continue;
+//                logger.error("Connection close during transfer data", e);
+                closeConnection();
+                break;
             }
             kvServer.storeTransferred(receivedData);
         }
     }
 
-//    public void sendMsg(String msg) throws IOException {
+    public Socket getCoordinator() {
+        return coordinator;
+    }
+
+    //    public void sendMsg(String msg) throws IOException {
 //        os.write(msg.getBytes());
 //    }
 

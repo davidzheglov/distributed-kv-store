@@ -87,8 +87,14 @@ public class ClientConnection implements Runnable, Serializable {
                     if (valueStored != null) {
                         return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, key, valueStored);
                     } else {
-                        kvServer.getCoordinator1().update();
-                        kvServer.getCoordinator2().update();
+                        CoordinatorConnection coordinator1 = kvServer.getCoordinator1();
+                        CoordinatorConnection coordinator2 = kvServer.getCoordinator2();
+                        if(coordinator1 != null && !coordinator1.getCoordinator().isClosed()) {
+                            coordinator1.update();
+                        }
+                        if(coordinator2 != null && !coordinator2.getCoordinator().isClosed()) {
+                            coordinator2.update();
+                        }
                         valueStored = kvServer.getKV(key);
                         if (valueStored != null)
                             return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, key, valueStored);
@@ -121,7 +127,7 @@ public class ClientConnection implements Runnable, Serializable {
                     try {
                         if(kvServer.putKV(key, value)){ // Insert or update the key-value pair
                             for(ReplicaConnection replica: kvServer.getReplicas()) {
-                                if(replica != null) {
+                                if(replica != null && !replica.getReplica().isClosed()) {
                                     replica.replication(key, value);
                                 }
                             }

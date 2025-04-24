@@ -30,10 +30,6 @@ public class KVServer extends Thread implements IKVServer {
 
 	private Set<ClientConnection> clientConnections;
 
-//	private TreeSet<String> metadata; // if metadata is stored in clever way, each update would only affect at most 3 elements
-//										// Or just store it as a bunch of String, actually not a bad idea as it is useless for server
-//										// Or request from ECS, such that it does not have to update all the time
-
 	private static String ECSAddr = "localhost";
 	private static int ECSPort = 8080;
 	private static int TRANSFER_PORT = 8081; //reserved for the transfer listening
@@ -403,28 +399,27 @@ public class KVServer extends Thread implements IKVServer {
 
 	public void updateCoordinator1(String coordinator1_IP, int coordinator1_Port) {
 		if((!Objects.equals(this.coordinator1_IP, coordinator1_IP)) || (this.coordinator1_Port != coordinator1_Port)) {
-			logger.debug("Compare Previous coordinator1: " + this.coordinator1_IP +" with new coordinator "+ coordinator1_IP);
+//			logger.debug("Compare Previous coordinator1: " + this.coordinator1_IP +" with new coordinator "+ coordinator1_IP);
 			this.coordinator1_IP = coordinator1_IP;
 			this.coordinator1_Port = coordinator1_Port;
 			if(coordinator1 != null) {
 				coordinator1.closeConnection();
 			}
 			if(coordinator1_IP != null && coordinator1_Port != -1) {
-				logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
-				coordinator1 = new CoordinatorConnection(this, coordinator1_IP, coordinator1_Port);
-				logger.debug("Connected to Coordinator1");
-				coordinator1.register("replica1");
-				logger.debug("Register accomplished");
-				coordinator1.start();
-                try {
-                    coordinator1.update();
-                } catch (IOException e) {
-					logger.error("failed to update coordinator1!", e);
+				if(!Objects.equals(coordinator2_IP, coordinator1_IP) || coordinator2_Port != coordinator1_Port) {
+					logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
+					coordinator1 = new CoordinatorConnection(this, coordinator1_IP, coordinator1_Port);
+//					logger.debug("Connected to Coordinator1");
+					coordinator1.register("replica1");
+//					logger.debug("Register accomplished");
+					coordinator1.start();
+					try {
+						coordinator1.update();
+					} catch (IOException e) {
+						logger.error("failed to update", e);
+					}
 				}
             }
-		}
-		else {
-			logger.debug("No update for Coordinator1");
 		}
 	}
 
@@ -437,21 +432,20 @@ public class KVServer extends Thread implements IKVServer {
 				coordinator2.closeConnection();
 			}
 			if(coordinator2_IP != null & coordinator2_Port != -1) {
-				logger.info("Set Coordinator2 as "+coordinator2_IP+" "+coordinator2_Port);
-				coordinator2 = new CoordinatorConnection(this, coordinator2_IP, coordinator2_Port);
-				logger.debug("Connected to Coordinator2");
-				coordinator2.register("replica2");
-				logger.debug("Register accomplished");
-				coordinator2.start();
-                try {
-                    coordinator2.update();
-                } catch (IOException e) {
-                    logger.error("failed to update coordinator2!", e);
-                }
+				if(!coordinator2_IP.equals(coordinator1_IP) || coordinator2_Port != coordinator1_Port) {
+					logger.info("Set Coordinator2 as " + coordinator2_IP + " " + coordinator2_Port);
+					coordinator2 = new CoordinatorConnection(this, coordinator2_IP, coordinator2_Port);
+					logger.debug("Connected to Coordinator2");
+					coordinator2.register("replica2");
+					logger.debug("Register accomplished");
+					coordinator2.start();
+					try {
+						coordinator2.update();
+					} catch (IOException e) {
+						logger.error("failed to update", e);
+					}
+				}
             }
-			else {
-				logger.debug("No update for Coordinator2");
-			}
 		}
 	}
 
@@ -651,10 +645,6 @@ public class KVServer extends Thread implements IKVServer {
 			}
 			else if(args[i].equals("-h")) {
 				printHelp();
-			}
-			else if(args[i].equals("-p")) {
-				i++;
-				port = Integer.parseInt(args[i]);
 			}
 		}
 		try {

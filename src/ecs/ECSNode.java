@@ -123,10 +123,9 @@ public class ECSNode extends Thread implements IECSNode {
                     blockingQueue.put(msg);
                     handleMsg(msg);
                 }
-            } catch (IOException e) {
+            } catch (Exception e) {
                 logger.error("Fail to receive message: ", e);
-            } catch (InterruptedException e) {
-                throw new RuntimeException(e);
+                close();
             }
         }
     }
