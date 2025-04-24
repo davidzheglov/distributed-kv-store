@@ -5,8 +5,6 @@ import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import shared.HashHelper;
 import shared.ServerNodes.ServerNode;
-import shared.messages.KVMessage;
-import shared.messages.KVMessageImpl;
 
 import java.io.*;
 import java.math.BigInteger;
@@ -54,10 +52,10 @@ public class KVServer extends Thread implements IKVServer {
 
 	private ServerConnection serverConn;
 
-	private CoordinatorConnection[] replicas = {null, null}; // 0: my replica1, 1: my replica2
+	private ReplicaConnection[] replicas = {null, null}; // 0: my replica1, 1: my replica2
 
-	private ReplicaConnection coordinator1;		// act as someone's replica1
-	private ReplicaConnection coordinator2;		// act as someone's replica2
+	private CoordinatorConnection coordinator1;		// act as someone's replica1
+	private CoordinatorConnection coordinator2;		// act as someone's replica2
 
 	private TreeMap<String, ServerNode> writeMetadata;
 	private TreeMap<String, ServerNode> readMetadata;
@@ -107,15 +105,15 @@ public class KVServer extends Thread implements IKVServer {
 		return dbDriver;
 	}
 
-	public CoordinatorConnection[] getReplicas() {
+	public ReplicaConnection[] getReplicas() {
 		return replicas;
 	}
 
-	public ReplicaConnection getCoordinator1() {
+	public CoordinatorConnection getCoordinator1() {
 		return coordinator1;
 	}
 
-	public ReplicaConnection getCoordinator2() {
+	public CoordinatorConnection getCoordinator2() {
 		return coordinator2;
 	}
 
@@ -413,7 +411,7 @@ public class KVServer extends Thread implements IKVServer {
 			}
 			if(coordinator1_IP != null && coordinator1_Port != -1) {
 				logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
-				coordinator1 = new ReplicaConnection(this, coordinator1_IP, coordinator1_Port);
+				coordinator1 = new CoordinatorConnection(this, coordinator1_IP, coordinator1_Port);
 				logger.debug("Connected to Coordinator1");
 				coordinator1.register("replica1");
 				logger.debug("Register accomplished");
@@ -440,7 +438,7 @@ public class KVServer extends Thread implements IKVServer {
 			}
 			if(coordinator2_IP != null & coordinator2_Port != -1) {
 				logger.info("Set Coordinator2 as "+coordinator2_IP+" "+coordinator2_Port);
-				coordinator2 = new ReplicaConnection(this, coordinator2_IP, coordinator2_Port);
+				coordinator2 = new CoordinatorConnection(this, coordinator2_IP, coordinator2_Port);
 				logger.debug("Connected to Coordinator2");
 				coordinator2.register("replica2");
 				logger.debug("Register accomplished");
@@ -526,10 +524,10 @@ public class KVServer extends Thread implements IKVServer {
                             new IncomingTransfer(this, clientSocket);
                         } else if (msgs[1].equals("replica1")) {
 							clientSocket.setSoTimeout(0);
-                            replicas[0] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
+                            replicas[0] = new ReplicaConnection(this, clientSocket, prevNodeHashValue, HashValue);
                         } else if (msgs[1].equals("replica2")) {
 							clientSocket.setSoTimeout(0);
-                            replicas[1] = new CoordinatorConnection(this, clientSocket, prevNodeHashValue, HashValue);
+                            replicas[1] = new ReplicaConnection(this, clientSocket, prevNodeHashValue, HashValue);
                         }
                         os.write("REGISTER_SUCCESS".getBytes());
 						logger.info("send REGISTER_SUCCESS acknowledgement to "+clientSocket.getInetAddress());

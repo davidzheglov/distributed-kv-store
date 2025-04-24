@@ -1,8 +1,6 @@
 package app_kvServer;
 
-import app_kvECS.ECSClient;
 import org.apache.log4j.Logger;
-import shared.messages.ECSMessage;
 import shared.messages.KVMessage;
 import shared.messages.KVMessageImpl;
 
@@ -122,7 +120,7 @@ public class ClientConnection implements Runnable, Serializable {
                     // Handle PUT or UPDATE
                     try {
                         if(kvServer.putKV(key, value)){ // Insert or update the key-value pair
-                            for(CoordinatorConnection replica: kvServer.getReplicas()) {
+                            for(ReplicaConnection replica: kvServer.getReplicas()) {
                                 if(replica != null) {
                                     replica.replication(key, value);
                                 }

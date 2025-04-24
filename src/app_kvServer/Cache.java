@@ -63,7 +63,9 @@ public class Cache {
         if(cache == null) {
             lfuCache.clear();
         }
-        cache.clear();
+        else {
+            cache.clear();
+        }
     }
 }
 

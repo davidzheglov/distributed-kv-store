@@ -9,103 +9,128 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.util.ArrayList;
 import java.util.List;
 
 public class CoordinatorConnection extends Thread{
     /*
         root from KVServer
-        act as a server waiting for replicas' connection
-        require function include:
-        1. replication (pass Cli's put to replicas)
-        2. send whole kvpair for coordinator to replicas when recv replicas request of refreshing db
-    */
+        act as a server waiting for coordinator's connection
+        should store coordinator's ip/port
+        when there is an update of coordinator, break the connection and reconnect to new coordinator, call for refresh db
+        should provide function
+        1. recv replication
+        2. request for refresh db
+     */
     private static Logger logger = Logger.getRootLogger();
 
-    private KVServer kvServer;
-    private Socket replica;
-    private String rangeFrom;
-    private String rangeTo;
+    KVServer kvServer;
+    String coordinatorIP;
+    int coordinatorPort;
 
-    private boolean running;
+    Socket coordinator;
+    InputStream is;
+    OutputStream os;
 
-    private InputStream is;
-    private OutputStream os;
+    boolean running;
 
-    public CoordinatorConnection(KVServer kvServer, Socket replica, String rangeFrom, String rangeTo) {
+    public CoordinatorConnection(KVServer kvServer, String coordinatorIP, int coordinatorPort) {
         this.kvServer = kvServer;
-        this.replica = replica;
-        this.rangeFrom = rangeFrom;
-        this.rangeTo = rangeTo;
+        this.coordinatorIP = coordinatorIP;
+        this.coordinatorPort = coordinatorPort;
+        try {
+            coordinator = new Socket(coordinatorIP, coordinatorPort);
+            is = coordinator.getInputStream();
+            os = coordinator.getOutputStream();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+//        this.start();
+    }
 
-        this.start();
+    public void register(String identity) {
+        try {
+            os.write(("REGISTER "+identity).getBytes());
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        byte[] ack = new byte[1024];
+        try {
+            is.read(ack); // block here until receiving the REGISTER_SUCCESS
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     @Override
     public void run() {
-        try {
-            is = replica.getInputStream();
-            os = replica.getOutputStream();
-            logger.info("New connection established with replica server: " + replica.getInetAddress());
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
         running = true;
         while(running) {
-            byte[] bytes = new byte[1024];
-            int len = 0;
+            List<String> receivedData = null;
             try {
-                len = is.read(bytes);
-            } catch (IOException e) {
-//                logger.error("Connection close during reading data", e);
-                closeConnection();
-            }
-            if(len == -1) {
+                receivedData = receiveTransferData();
+            } catch (Exception e) {
+//                throw new RuntimeException(e);
+                logger.error("Connection close during transfer data", e);
                 continue;
             }
-            String tmp = new String(bytes, 0, len);
-            if(tmp.equals("UPDATE")) {
-                try {
-                    sendAllKVinRange();
-                } catch (IOException e) {
-//                    logger.error("Connection close during transfer data", e);
-                    closeConnection();
-                }
-            }
+            kvServer.storeTransferred(receivedData);
         }
     }
 
-    public void sendMsg(String msg) throws IOException {
-        os.write(msg.getBytes());
-    }
+//    public void sendMsg(String msg) throws IOException {
+//        os.write(msg.getBytes());
+//    }
 
 //    public void handleMsg() {
+//        running = true;
 //        try {
-//
+////            REPMessage msg = REPMessage.toREPMessage(is);
+////            if(msg.getMessageType() == IREPMessage.Status_REP_Type.REPLICATE) {
+////                /* if msgtype is Replicate, replicate */
+////                kvServer.putKV(msg.getKey(), msg.getValue());
+////            }
+//            while(running) {
+//                List<String> receivedData = receiveTransferData();
+//                kvServer.storeTransferred(receivedData);
+//            }
 //        } catch (Exception e) {
 //            throw new RuntimeException(e);
 //        }
 //    }
 
-
-    public void replication(String key, String value) throws IOException {
-        String msg = "dummy,"+key+","+value+";\0"; // dummy should be hashValue, but not used in M3 temporarily
-        sendMsg(msg);
+    public void update() throws IOException {
+        os.write("UPDATE".getBytes());
+        logger.info("Request for update");
     }
 
-    public void sendAllKVinRange() throws IOException {
-        DatabaseDriver dbDriver = kvServer.getDbDriver();
-        List<String> kvTriples = dbDriver.findKeyWithHash(rangeFrom, rangeTo);
-        for (String kvTriple : kvTriples) {
-            sendMsg(kvTriple);
+    private List<String> receiveTransferData() throws Exception {
+        List<String> kvTriples = new ArrayList<>();
+        StringBuilder currentTriple = new StringBuilder();
+        int data;
+        while ((data = is.read()) != 0) {
+            char c = (char) data;
+            // Check for triple delimiter
+            if (c == ';') {
+                kvTriples.add(currentTriple.toString());
+                currentTriple = new StringBuilder();
+            } else {
+                currentTriple.append(c);
+            }
+
+            // Size limit protection
+            if (currentTriple.length() > 10_000) {
+                throw new IOException("Triple size exceeds limit");
+            }
         }
-        sendMsg("\0");
+        return kvTriples;
     }
 
     public void closeConnection() {
         running = false;
         try {
-            if(replica != null) {
-                replica.close();
+            if(coordinator != null) {
+                coordinator.close();
             }
             if(is != null) {
                 is.close();
@@ -117,4 +142,5 @@ public class CoordinatorConnection extends Thread{
             throw new RuntimeException(e);
         }
     }
+
 }
