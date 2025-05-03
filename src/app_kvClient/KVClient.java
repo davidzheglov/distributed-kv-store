@@ -73,7 +73,6 @@ public class KVClient implements IKVClient {
             if (tokens.length == 3) {
                 if (kvStore != null && kvStore.isRunning()) {
                     try {
-
                         KVMessage response = kvStore.put(tokens[1], tokens[2]);
                         System.out.println(PROMPT + "Server response: " + response.getStatus() + " - " + response.getValue());
                     } catch (IOException e) {

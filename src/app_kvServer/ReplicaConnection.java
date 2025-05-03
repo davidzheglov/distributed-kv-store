@@ -44,6 +44,14 @@ public class ReplicaConnection extends Thread{
         return replica;
     }
 
+    public String getRangeTo() {
+        return rangeTo;
+    }
+
+    public String getRangeFrom() {
+        return rangeFrom;
+    }
+
     @Override
     public void run() {
         try {
@@ -74,6 +82,9 @@ public class ReplicaConnection extends Thread{
 //                    logger.error("Connection close during transfer data", e);
                     closeConnection();
                 }
+            }
+            else if(tmp.equals("CLOSE")) {
+                closeConnection();
             }
         }
     }

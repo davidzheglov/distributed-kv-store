@@ -133,6 +133,8 @@ public class CoordinatorConnection extends Thread{
     public void closeConnection() {
         running = false;
         try {
+            os.write("CLOSE".getBytes());
+            Thread.sleep(50);
             if(coordinator != null) {
                 coordinator.close();
             }
@@ -142,7 +144,7 @@ public class CoordinatorConnection extends Thread{
             if(os != null) {
                 os.close();
             }
-        } catch (IOException e) {
+        } catch (Exception e) {
             throw new RuntimeException(e);
         }
     }

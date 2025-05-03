@@ -35,6 +35,7 @@ public class ClientConnection implements Runnable, Serializable {
                     if(message != null) {
                         logger.info("Received a new message: " + message);
                         KVMessage response = processMessage(message);
+                        logger.info("Write reponse to client: "+ response);
                         outputStream.write(response.toString().getBytes());
                     }
                 } catch (IOException e) {
@@ -150,6 +151,11 @@ public class ClientConnection implements Runnable, Serializable {
                     // Handle DELETE
                     try {
                         if(kvServer.putKV(key, null)) {
+                            for(ReplicaConnection replica: kvServer.getReplicas()) {
+                                if(replica != null && !replica.getReplica().isClosed()) {
+                                    replica.replication(key, value);
+                                }
+                            }
                             return new KVMessageImpl(KVMessage.StatusType.DELETE_SUCCESS, key);
                         }
                         else {

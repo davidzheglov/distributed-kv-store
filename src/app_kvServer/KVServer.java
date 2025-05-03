@@ -8,17 +8,14 @@ import shared.ServerNodes.ServerNode;
 
 import java.io.*;
 import java.math.BigInteger;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.net.SocketTimeoutException;
+import java.net.*;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
 
 public class KVServer extends Thread implements IKVServer {
 	private static Logger logger = Logger.getRootLogger();
-	private static int port;
+	private int port;
 	private int cacheSize;
 	private String strategy;
 	private ServerSocket serverSocket;
@@ -26,7 +23,7 @@ public class KVServer extends Thread implements IKVServer {
 	private static Path dbdir = Paths.get("src/app_kvServer");
 	private DatabaseDriver dbDriver;
 	private Cache cache;
-	private static String bindAddr = "localhost";
+	private static String bindAddr = "0.0.0.0";
 
 	private Set<ClientConnection> clientConnections;
 
@@ -37,10 +34,10 @@ public class KVServer extends Thread implements IKVServer {
 	private String HashValue = null;
 	private String prevNodeHashValue = null;
 	private String readRangeFrom = null;	// read range = [readRangeFrom, HashValue]
-	private String coordinator1_IP;
-	private int coordinator1_Port;
-	private String coordinator2_IP;
-	private int coordinator2_Port;
+	private String coordinator1_IP = null;
+	private int coordinator1_Port = -1;
+	private String coordinator2_IP = null;
+	private int coordinator2_Port = -1;
 
 	private ECSConnection ECS;
 	private boolean serverOpened = false;
@@ -61,15 +58,19 @@ public class KVServer extends Thread implements IKVServer {
 		this.cacheSize = cacheSize;
 		this.strategy = strategy;
 		this.cache = new Cache(cacheSize, strategy); // Initialize cache
-		dbDriver = new DatabaseDriver(dbdir, Integer.toString(KVServer.port));
+		dbDriver = new DatabaseDriver(dbdir, Integer.toString(port));
         try {
             dbDriver.connect();
         } catch (IOException e) {
 			logger.error("Invalid directory: ", e);
             throw new RuntimeException(e);
         }
-		ECS = new ECSConnection(this, ECSAddr, ECSPort, bindAddr, port);
-		clientConnections = new HashSet<>();
+        try {
+            ECS = new ECSConnection(this, ECSAddr, ECSPort, InetAddress.getLocalHost().getHostAddress(), port);
+        } catch (UnknownHostException e) {
+            throw new RuntimeException(e);
+        }
+        clientConnections = new HashSet<>();
         this.start();
 	}
 
@@ -186,7 +187,7 @@ public class KVServer extends Thread implements IKVServer {
 
 	@Override
 	public Boolean putKV(String key, String value) throws Exception {
-		if (value == null) {
+		if (value == null || value.equals("null")) {
 			// Handle DELETE request
 			if(deleteFromStorage(key)){
 				cache.put(key, "null"); // Remove from cache
@@ -363,11 +364,13 @@ public class KVServer extends Thread implements IKVServer {
 		this.writeMetadata = newMetadata;
 
 		if (writeMetadata.size() == 1) {
-			coordinator1_IP = null;
-			coordinator1_Port = -1;
-			coordinator2_IP = null;
-			coordinator2_Port = -1;
-			logger.info("Only one server in the system, no replication.");
+//			coordinator1_IP = null;
+//			coordinator1_Port = -1;
+//			coordinator2_IP = null;
+//			coordinator2_Port = -1;
+//			logger.info("Only one server in the system, no replication.");
+			updateCoordinator1(null, -1);
+			updateCoordinator2(null, -1);
 			return;
 		}
 
@@ -375,13 +378,14 @@ public class KVServer extends Thread implements IKVServer {
 		if (coordinator1 == null) {
 			coordinator1 = writeMetadata.lastEntry();
 		}
-		logger.debug("checking update for coordinator1...");
+//		logger.debug("checking update for coordinator1...");
 		updateCoordinator1(coordinator1.getValue().getHost(), coordinator1.getValue().getPort());
 
 		if (writeMetadata.size() == 2) {
-			coordinator2_IP = null;
-			coordinator2_Port = -1;
+//			coordinator2_IP = null;
+//			coordinator2_Port = -1;
 			logger.info("Only two servers in the system, just one replica.");
+			updateCoordinator2(null, -1);
 			return;
 		}
 
@@ -389,7 +393,7 @@ public class KVServer extends Thread implements IKVServer {
 		if (coordinator2 == null) {
 			coordinator2 = writeMetadata.lastEntry();
 		}
-		logger.debug("checking update for coordinator2...");
+//		logger.debug("checking update for coordinator2...");
 		updateCoordinator2(coordinator2.getValue().getHost(), coordinator2.getValue().getPort());
 
 		logger.info("WriteMetadata updated");
@@ -398,15 +402,18 @@ public class KVServer extends Thread implements IKVServer {
 	}
 
 	public void updateCoordinator1(String coordinator1_IP, int coordinator1_Port) {
+//		System.out.println(port+": Compare Previous coordinator1: " + this.coordinator1_Port +" with new coordinator "+ coordinator1_Port); //DEBUG
 		if((!Objects.equals(this.coordinator1_IP, coordinator1_IP)) || (this.coordinator1_Port != coordinator1_Port)) {
 //			logger.debug("Compare Previous coordinator1: " + this.coordinator1_IP +" with new coordinator "+ coordinator1_IP);
 			this.coordinator1_IP = coordinator1_IP;
 			this.coordinator1_Port = coordinator1_Port;
-			if(coordinator1 != null) {
+			if(coordinator1 != null && !coordinator1.getCoordinator().isClosed()) {
+//				System.out.println(port+": close coordinator1"); //DEBUG
 				coordinator1.closeConnection();
 			}
 			if(coordinator1_IP != null && coordinator1_Port != -1) {
-				if(!Objects.equals(coordinator2_IP, coordinator1_IP) || coordinator2_Port != coordinator1_Port) {
+//				if(!Objects.equals(coordinator2_IP, coordinator1_IP) || coordinator2_Port != coordinator1_Port) {
+//					System.out.println(port+": Set Coordinator1 as "+coordinator1_Port); //DEBUG
 					logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
 					coordinator1 = new CoordinatorConnection(this, coordinator1_IP, coordinator1_Port);
 //					logger.debug("Connected to Coordinator1");
@@ -418,21 +425,21 @@ public class KVServer extends Thread implements IKVServer {
 					} catch (IOException e) {
 						logger.error("failed to update", e);
 					}
-				}
+//				}
             }
 		}
 	}
 
 	public void updateCoordinator2(String coordinator2_IP, int coordinator2_Port) {
-		logger.debug("Compare Previous coordinator2: " + this.coordinator2_IP +" with new coordinator "+ coordinator2_IP);
+//		logger.debug("Compare Previous coordinator2: " + this.coordinator2_Port +" with new coordinator "+ coordinator2_Port);
 		if((!Objects.equals(this.coordinator2_IP, coordinator2_IP)) || (this.coordinator2_Port != coordinator2_Port)) {
 			this.coordinator2_IP = coordinator2_IP;
 			this.coordinator2_Port = coordinator2_Port;
-			if(coordinator2 != null) {
+			if(coordinator2 != null && !coordinator2.getCoordinator().isClosed()) {
 				coordinator2.closeConnection();
 			}
 			if(coordinator2_IP != null & coordinator2_Port != -1) {
-				if(!coordinator2_IP.equals(coordinator1_IP) || coordinator2_Port != coordinator1_Port) {
+//				if(!Objects.equals(coordinator2_IP, coordinator1_IP) || coordinator2_Port != coordinator1_Port) {
 					logger.info("Set Coordinator2 as " + coordinator2_IP + " " + coordinator2_Port);
 					coordinator2 = new CoordinatorConnection(this, coordinator2_IP, coordinator2_Port);
 					logger.debug("Connected to Coordinator2");
@@ -444,7 +451,7 @@ public class KVServer extends Thread implements IKVServer {
 					} catch (IOException e) {
 						logger.error("failed to update", e);
 					}
-				}
+//				}
             }
 		}
 	}
@@ -573,6 +580,12 @@ public class KVServer extends Thread implements IKVServer {
 			if(ECS != null) {
 				ECS.close();
 				logger.info("Server to ECS connection closed");
+			}
+			if(coordinator1 != null && !coordinator1.getCoordinator().isClosed()) {
+				coordinator1.closeConnection();
+			}
+			if(coordinator2 != null && !coordinator2.getCoordinator().isClosed()) {
+				coordinator2.closeConnection();
 			}
 			if (serverSocket != null) {
 				serverSocket.close();
