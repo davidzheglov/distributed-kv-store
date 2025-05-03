@@ -10,6 +10,7 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiConsumer;
 
+import app_kvServer.ServerRegister;
 import ecs.ECSNode;
 import logger.LogSetup;
 import org.apache.log4j.Level;
@@ -25,6 +26,7 @@ public class ECSClient extends Thread implements IECSClient {
     private static boolean idle = true;
 //    private Condition closing = lock.newCondition();
 //    private static boolean close_able;
+    private ServerWatcher watcher;
 
     private static TreeMap<String, ECSNode> nodes = new TreeMap<String, ECSNode>() {
 //        @Override
@@ -71,6 +73,8 @@ public class ECSClient extends Thread implements IECSClient {
         } catch (IOException e) {
             logger.error("Fail to start ECS service: ", e);
         }
+        //this.watcher = new ServerWatcher(this);
+        //new Thread(this.watcher).start();
         running = true;
         while(running) {
             try {
@@ -281,6 +285,40 @@ public class ECSClient extends Thread implements IECSClient {
 //        // broadcast update to all node
 //        nodes.forEach((hashValue, node)->node.updateMetadata(nodes.toString()));
 //    }
+
+    public void nodeCrashed(String znodePath) {
+        lock.lock();
+        try {
+            // Extract server info from znodePath
+            String serverName = znodePath.substring(znodePath.lastIndexOf('/') + 1);
+
+            // Find corresponding node
+            ECSNode crashedNode = nodes.values().stream()
+                    .filter(n -> (n.getNodeHost() + ":" + n.getNodePort()).equals(serverName))
+                    .findFirst()
+                    .orElse(null);
+
+            if (crashedNode != null) {
+                logger.error("Detected crashed node: " + serverName);
+
+                // Immediate removal without transfer
+                nodes.remove(crashedNode.getNodeHashVal());
+
+                // Update successor's predecessor
+                ECSNode nextNode = getNextNode(crashedNode);
+                if (nextNode != null) {
+                    ECSNode prevNode = getPreviousNode(crashedNode);
+                    nextNode.setPrevNodeHashValue(prevNode != null ?
+                            prevNode.getNodeHashVal() :
+                            nodes.lastEntry().getValue().getNodeHashVal());
+                    nextNode.init();
+                }
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
 
     @Override
     public Map<String, ECSNode> getNodes() {

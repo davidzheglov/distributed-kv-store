@@ -42,8 +42,10 @@ public class KVServer extends Thread implements IKVServer {
 	private ECSConnection ECS;
 	private boolean serverOpened = false;
 	private boolean serverWriteLock = false;
-
-	private ServerConnection serverConn;
+	private ServerConnection serverConn; // it doesn't always exist =
+	// is available only when we have the dataTransfer. it is closed after transfer is completed.
+	private IncomingTransfer incomingTransfer;
+	private ServerRegister serverReg;
 
 	private ReplicaConnection[] replicas = {null, null}; // 0: my replica1, 1: my replica2
 
@@ -495,6 +497,8 @@ public class KVServer extends Thread implements IKVServer {
 			InetAddress inetAddress = InetAddress.getByName(bindAddr);
 			serverSocket = new ServerSocket(port, 50, inetAddress);
 			logger.info("Server started on port " + port);
+			this.serverReg = new ServerRegister(this.getHostname() + ":" + this.getPort());
+			new Thread(serverReg).start();
 			running = true;
 
 			while (running) {
@@ -587,6 +591,11 @@ public class KVServer extends Thread implements IKVServer {
 			if(coordinator2 != null && !coordinator2.getCoordinator().isClosed()) {
 				coordinator2.closeConnection();
 			}
+            try {
+                serverReg.close();
+            } catch (InterruptedException | RuntimeException e) {
+                logger.error(e);
+            }
 			if (serverSocket != null) {
 				serverSocket.close();
 				logger.info("Server socket closed.");

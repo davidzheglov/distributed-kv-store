@@ -1,0 +1,41 @@
+2025-04-22 15:18:18,529 INFO  [main] root: Log4j initialized successfully.
+2025-04-22 15:18:37,269 INFO  [main] root: Log4j initialized successfully.
+2025-04-22 15:18:38,050 INFO  [main] root: Connection between server to ECS established
+2025-04-22 15:18:38,060 INFO  [main] root: ECSConnection sends CONNECT localhost 8080
+2025-04-22 15:18:38,062 ERROR [Thread-0] root: Error starting server: 
+java.net.BindException: Address already in use: bind
+	at java.base/sun.nio.ch.Net.bind0(Native Method)
+	at java.base/sun.nio.ch.Net.bind(Net.java:565)
+	at java.base/sun.nio.ch.Net.bind(Net.java:554)
+	at java.base/sun.nio.ch.NioSocketImpl.bind(NioSocketImpl.java:636)
+	at java.base/java.net.ServerSocket.bind(ServerSocket.java:391)
+	at java.base/java.net.ServerSocket.<init>(ServerSocket.java:278)
+	at app_kvServer.KVServer.run(KVServer.java:330)
+2025-04-22 16:00:31,521 ERROR [Thread-2] root: Fail to write message
+java.net.SocketException: An established connection was aborted by the software in your host machine
+	at java.base/sun.nio.ch.SocketDispatcher.write0(Native Method)
+	at java.base/sun.nio.ch.SocketDispatcher.write(SocketDispatcher.java:54)
+	at java.base/sun.nio.ch.NioSocketImpl.tryWrite(NioSocketImpl.java:394)
+	at java.base/sun.nio.ch.NioSocketImpl.implWrite(NioSocketImpl.java:410)
+	at java.base/sun.nio.ch.NioSocketImpl.write(NioSocketImpl.java:440)
+	at java.base/sun.nio.ch.NioSocketImpl$2.write(NioSocketImpl.java:819)
+	at java.base/java.net.Socket$SocketOutputStream.write(Socket.java:1195)
+	at java.base/java.io.OutputStream.write(OutputStream.java:124)
+	at app_kvServer.ECSConnection.sendMsg(ECSConnection.java:156)
+	at app_kvServer.ECSConnection.closeNotify(ECSConnection.java:170)
+	at app_kvServer.KVServer.close(KVServer.java:369)
+	at app_kvServer.KVServer$1.run(KVServer.java:472)
+2025-04-22 16:03:12,239 INFO  [main] root: Log4j initialized successfully.
+2025-04-22 16:05:18,059 INFO  [main] root: Log4j initialized successfully.
+2025-04-22 16:05:19,124 INFO  [main] root: Connection between server to ECS established
+2025-04-22 16:05:19,136 INFO  [main] root: ECSConnection sends CONNECT localhost 8080
+2025-04-22 16:05:19,141 ERROR [Thread-0] root: Error starting server: 
+java.net.BindException: Address already in use: bind
+	at java.base/sun.nio.ch.Net.bind0(Native Method)
+	at java.base/sun.nio.ch.Net.bind(Net.java:565)
+	at java.base/sun.nio.ch.Net.bind(Net.java:554)
+	at java.base/sun.nio.ch.NioSocketImpl.bind(NioSocketImpl.java:636)
+	at java.base/java.net.ServerSocket.bind(ServerSocket.java:391)
+	at java.base/java.net.ServerSocket.<init>(ServerSocket.java:278)
+	at app_kvServer.KVServer.run(KVServer.java:329)
+2025-04-22 16:05:31,850 INFO  [Thread-2] root: ECSConnection sends CLOSE
