@@ -28,7 +28,7 @@ public class KVServer extends Thread implements IKVServer {
 	private Set<ClientConnection> clientConnections;
 
 	private static String ECSAddr = "localhost";
-	private static int ECSPort = 8080;
+	private static int ECSPort = 8085;
 	private static int TRANSFER_PORT = 8081; //reserved for the transfer listening
 
 	private String HashValue = null;

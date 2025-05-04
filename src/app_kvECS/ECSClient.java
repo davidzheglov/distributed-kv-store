@@ -49,7 +49,7 @@ public class ECSClient extends Thread implements IECSClient {
 //            return stb.toString();
 //        }
     };
-    private static int port = 8080; // default port number 8080
+    private static int port = 8085; // default port number 8085
     private static InetAddress bindAddr;
     private ServerSocket ECS;
 
@@ -73,8 +73,8 @@ public class ECSClient extends Thread implements IECSClient {
         } catch (IOException e) {
             logger.error("Fail to start ECS service: ", e);
         }
-        //this.watcher = new ServerWatcher(this);
-        //new Thread(this.watcher).start();
+        this.watcher = new ServerWatcher(this);
+        new Thread(this.watcher).start();
         running = true;
         while(running) {
             try {
