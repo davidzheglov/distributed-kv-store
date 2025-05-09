@@ -27,30 +27,38 @@ public class ECSConnection extends Thread{
     private BlockingQueue<ECSMessage> responseQueue;
 
     private ReentrantLock lock = new ReentrantLock();
+    private Condition connecting = lock.newCondition();
+    private boolean connected = false;
     private Condition closing = lock.newCondition();
     private boolean closeAllowed = false;
+
+    private String serverAddr;
+    private int serverPort;
+    private int VnodeNum = 1;
 
     public BlockingQueue<ECSMessage> getResponseQueue() {
         return responseQueue;
     }
 
-    public ECSConnection(KVServer server, String addr, int port, String serverAddr, int serverPort) {
+    public ECSConnection(KVServer server, String addr, int port, String serverAddr, int serverPort, int VnodeNum) {
         this.server = server;
+        this.VnodeNum = VnodeNum;
+        this.serverAddr = serverAddr;
+        this.serverPort = serverPort;
         responseQueue = new LinkedBlockingQueue<ECSMessage>();
         try {
             ECS = new Socket(addr, port);
             outputStream = ECS.getOutputStream();
             inputStream = ECS.getInputStream();
             logger.info("Connection between server to ECS established");
-            connect(serverAddr, serverPort);
+            this.start();
         } catch (IOException e) {
             logger.error("Fail to establish connection: ", e);
         }
-        this.start();
     }
 
-    public void connect(String serverAddr, int serverPort) {
-        String msg = "CONNECT "+serverAddr+" "+serverPort;
+    public void connect() {
+        String msg = "CONNECT "+serverAddr+" "+serverPort+" "+VnodeNum;
         sendMsg(msg);
     }
 
@@ -68,6 +76,7 @@ public class ECSConnection extends Thread{
             } catch (Exception e) {
                 if(inputStream != null) {
                     logger.error("Fail to receive message: ", e); // Ignore this, testing
+                    e.printStackTrace();
                     close();
                 }
             }
@@ -98,16 +107,17 @@ public class ECSConnection extends Thread{
         IECSMessage.Status_ECS_Type messageType = msg.getMessageType();
         switch (messageType) {
             case INIT:
-                server.setHashValue(msg.getHashValue());
-                server.setPrevNodeHashValue(msg.getPrevNodeHashValue());
+                lock.lock();
+                server.initVnodes(msg.getHashValue(), msg.getPrevNodeHashValue());
                 server.openServer();
-//                logger.info("ECSConnection: Keyrange updated: " +  server.getPrevNodeHashValue() + ":" + server.getHashValue());
                 success();
                 responseQueue.take();
-//                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
+                connected = true;
+                connecting.signal();
+                lock.unlock();
                 break;
             case TRANSFER:
-                server.transfer(server.getPrevNodeHashValue(), msg.getRangeTo(), msg.getDestinationServer());
+                server.transfer(msg.getRangeFrom(), msg.getRangeTo(), msg.getDestinationServer());
 //                logger.info("ECSConnection: Initiating transfer of data to "+msg.getDestinationServer());
                 responseQueue.take();
 //                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
@@ -125,15 +135,17 @@ public class ECSConnection extends Thread{
 //                logger.debug("ECSConnection: take msg "+msg.getMessageType()+" into responseQueue");
                 break;
             case KEYRANGE_UPDATE:
+                if (msg.getDetails() == null) return;
                 TreeMap<String, ServerNode> writeMetadata = StringToTreeMapConverter.convert(msg.getDetails());
-                server.updateMetadataAndCoordinatorKnowledge(writeMetadata);
-                success();
+                server.updateWriteMetadata(writeMetadata);
+//                success();
                 responseQueue.take();
                 break;
             case KEYRANGE_READ_UPDATE:
+                if (msg.getDetails() == null) return;
                 TreeMap<String, ServerNode> readMetadata = StringToTreeMapConverter.convert(msg.getDetails());
                 server.updateReadMetadata(readMetadata);
-                success();
+//                success();
                 responseQueue.take();
                 break;
 //            case SETUP_INCOMING:
@@ -164,6 +176,7 @@ public class ECSConnection extends Thread{
     private void sendMsg(String msg) {
         try {
             outputStream.write(msg.getBytes());
+            outputStream.flush();
             logger.info("ECSConnection sends "+msg);
         } catch (IOException e) {
             logger.error("Fail to write message", e);

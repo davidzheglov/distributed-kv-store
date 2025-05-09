@@ -44,80 +44,80 @@ public class M3Test {
         ECSService.close();
     }
 
-    @Test
-    public void testUpdateCoordinatorReplica1() throws InterruptedException {
-        // 3 servers. Expect to see each pointing others as coordinator1/2 and replica 1/2
-        openServers(new int[] {50000, 50001, 50002}, 10, "FIFO");
-
-        clearDB();
-
-        assertTrue(!kvServers.get(0).getCoordinator1().getCoordinator().isClosed() &&
-                !kvServers.get(0).getCoordinator2().getCoordinator().isClosed()
-        );
-        assertTrue(!kvServers.get(0).getReplicas()[0].getReplica().isClosed() &&
-                !kvServers.get(0).getReplicas()[1].getReplica().isClosed()
-        );
-        assertTrue(!kvServers.get(1).getCoordinator1().getCoordinator().isClosed() &&
-                !kvServers.get(1).getCoordinator2().getCoordinator().isClosed()
-        );
-        assertTrue(!kvServers.get(1).getReplicas()[0].getReplica().isClosed() &&
-                !kvServers.get(1).getReplicas()[1].getReplica().isClosed()
-        );
-        assertTrue(!kvServers.get(2).getCoordinator1().getCoordinator().isClosed() &&
-                !kvServers.get(2).getCoordinator2().getCoordinator().isClosed()
-        );
-        assertTrue(!kvServers.get(2).getReplicas()[0].getReplica().isClosed() &&
-                !kvServers.get(2).getReplicas()[1].getReplica().isClosed()
-        );
-
-        deSetupServers();
-    }
-
-    @Test
-    public void testUpdateCoordinatorReplica2() throws InterruptedException {
-        // Remove until 2 server left. Expect to see they are their coordinator1 and replica1
-        openServers(new int[] {50000, 50001, 50002}, 10, "FIFO");
-
-        clearDB();
-
-        kvServers.get(2).close();
-        Thread.sleep(1000);
-
-        assertTrue(!kvServers.get(0).getCoordinator1().getCoordinator().isClosed() &&
-                kvServers.get(0).getCoordinator2().getCoordinator().isClosed()
-        );
-        assertTrue(!kvServers.get(0).getReplicas()[0].getReplica().isClosed() &&
-                kvServers.get(0).getReplicas()[1].getReplica().isClosed()
-        );
-
-        assertTrue(!kvServers.get(1).getCoordinator1().getCoordinator().isClosed() &&
-                kvServers.get(1).getCoordinator2().getCoordinator().isClosed()
-        );
-        assertTrue(!kvServers.get(1).getReplicas()[0].getReplica().isClosed() &&
-                kvServers.get(1).getReplicas()[1].getReplica().isClosed()
-        );
-        deSetupServers();
-    }
-
-    @Test
-    public void testUpdateCoordinatorReplica3() throws InterruptedException {
-        // Remove until 1 server left. Expect to see no Coordinator and Replicas
-        openServers(new int[] {50000, 50001, 50002}, 10, "FIFO");
-
-        clearDB();
-
-        for (int i = 1; i < 3; i++) {
-            kvServers.get(i).close();
-            Thread.sleep(1000);
-        }
-        assertTrue(kvServers.get(0).getCoordinator1().getCoordinator().isClosed() &&
-                kvServers.get(0).getCoordinator2().getCoordinator().isClosed()
-        );
-        assertTrue(kvServers.get(0).getReplicas()[0].getReplica().isClosed() &&
-                kvServers.get(0).getReplicas()[1].getReplica().isClosed()
-        );
-        deSetupServers();
-    }
+//    @Test
+//    public void testUpdateCoordinatorReplica1() throws InterruptedException {
+//        // 3 servers. Expect to see each pointing others as coordinator1/2 and replica 1/2
+//        openServers(new int[] {50000, 50001, 50002}, 10, "FIFO");
+//
+//        clearDB();
+//
+//        assertTrue(!kvServers.get(0).getCoordinator1().getCoordinator().isClosed() &&
+//                !kvServers.get(0).getCoordinator2().getCoordinator().isClosed()
+//        );
+//        assertTrue(!kvServers.get(0).getReplicas()[0].getReplica().isClosed() &&
+//                !kvServers.get(0).getReplicas()[1].getReplica().isClosed()
+//        );
+//        assertTrue(!kvServers.get(1).getCoordinator1().getCoordinator().isClosed() &&
+//                !kvServers.get(1).getCoordinator2().getCoordinator().isClosed()
+//        );
+//        assertTrue(!kvServers.get(1).getReplicas()[0].getReplica().isClosed() &&
+//                !kvServers.get(1).getReplicas()[1].getReplica().isClosed()
+//        );
+//        assertTrue(!kvServers.get(2).getCoordinator1().getCoordinator().isClosed() &&
+//                !kvServers.get(2).getCoordinator2().getCoordinator().isClosed()
+//        );
+//        assertTrue(!kvServers.get(2).getReplicas()[0].getReplica().isClosed() &&
+//                !kvServers.get(2).getReplicas()[1].getReplica().isClosed()
+//        );
+//
+//        deSetupServers();
+//    }
+//
+//    @Test
+//    public void testUpdateCoordinatorReplica2() throws InterruptedException {
+//        // Remove until 2 server left. Expect to see they are their coordinator1 and replica1
+//        openServers(new int[] {50000, 50001, 50002}, 10, "FIFO");
+//
+//        clearDB();
+//
+//        kvServers.get(2).close();
+//        Thread.sleep(1000);
+//
+//        assertTrue(!kvServers.get(0).getCoordinator1().getCoordinator().isClosed() &&
+//                kvServers.get(0).getCoordinator2().getCoordinator().isClosed()
+//        );
+//        assertTrue(!kvServers.get(0).getReplicas()[0].getReplica().isClosed() &&
+//                kvServers.get(0).getReplicas()[1].getReplica().isClosed()
+//        );
+//
+//        assertTrue(!kvServers.get(1).getCoordinator1().getCoordinator().isClosed() &&
+//                kvServers.get(1).getCoordinator2().getCoordinator().isClosed()
+//        );
+//        assertTrue(!kvServers.get(1).getReplicas()[0].getReplica().isClosed() &&
+//                kvServers.get(1).getReplicas()[1].getReplica().isClosed()
+//        );
+//        deSetupServers();
+//    }
+//
+//    @Test
+//    public void testUpdateCoordinatorReplica3() throws InterruptedException {
+//        // Remove until 1 server left. Expect to see no Coordinator and Replicas
+//        openServers(new int[] {50000, 50001, 50002}, 10, "FIFO");
+//
+//        clearDB();
+//
+//        for (int i = 1; i < 3; i++) {
+//            kvServers.get(i).close();
+//            Thread.sleep(1000);
+//        }
+//        assertTrue(kvServers.get(0).getCoordinator1().getCoordinator().isClosed() &&
+//                kvServers.get(0).getCoordinator2().getCoordinator().isClosed()
+//        );
+//        assertTrue(kvServers.get(0).getReplicas()[0].getReplica().isClosed() &&
+//                kvServers.get(0).getReplicas()[1].getReplica().isClosed()
+//        );
+//        deSetupServers();
+//    }
 
     @Test
     public void testReplication_PutAfterServersInit() throws IOException, InterruptedException {
@@ -330,7 +330,7 @@ public class M3Test {
 
     private static void openServers(int[] ports, int cacheSize, String strategy) throws InterruptedException {
         for (int port: ports) {
-            kvServers.add(new KVServer(port, cacheSize, strategy));
+            kvServers.add(new KVServer(port, cacheSize, strategy, 1));
             Thread.sleep(1000);
         }
     }

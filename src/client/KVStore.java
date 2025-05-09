@@ -28,6 +28,9 @@ public class KVStore implements KVCommInterface, Runnable {
 	private boolean running;
 	private BlockingQueue<KVMessage> responseQueue;
 	TreeMap<String, ServerNode> nodes;
+	private Set<String> subscribedKeys;
+
+	private KVMessage testNotificationStub;
 
 	public KVStore(String address, int port) {
 		this.address = address;
@@ -35,6 +38,7 @@ public class KVStore implements KVCommInterface, Runnable {
 		this.running = true;
 		this.interfaces = new HashSet<>();
 		this.responseQueue = new LinkedBlockingQueue<>();
+		this.subscribedKeys = new HashSet<>();
 	}
 
 	@Override
@@ -72,6 +76,10 @@ public class KVStore implements KVCommInterface, Runnable {
 				// Add the response to the queue
 				if(response != null) responseQueue.put(response);
 
+				if (response.getStatus() == KVMessage.StatusType.SUBSCRIBE_RESPONSE) {
+					testNotificationStub = response;
+					notifyClientIfSubscribedKeyHasChanged();
+				}
 				// Notify all registered clients
 //				notifyClients(response);
 
@@ -101,6 +109,27 @@ public class KVStore implements KVCommInterface, Runnable {
 //		}
 //	}
 
+	private void notifyClientIfSubscribedKeyHasChanged() {
+        KVMessage response = null;
+        try {
+            response = responseQueue.take();
+        } catch (InterruptedException e) {
+			throw new RuntimeException(e);
+		}
+        if (subscribedKeys.contains(response.getKey())) {
+			for (KVClient client : interfaces) {
+				client.notifySubscribedKeyChange(response);
+			}
+			if (response.getValue().equals("null")) {
+				subscribedKeys.remove(response.getKey());
+			}
+		}
+	}
+
+	public KVMessage getTestNotificationStub() {
+		return testNotificationStub;
+	}
+
 	@Override
 	public synchronized void disconnect() {
 		logger.info("Trying to close connection ...");
@@ -116,6 +145,7 @@ public class KVStore implements KVCommInterface, Runnable {
 
 	public void sendMsg(String msg) throws IOException {
 		out.write(msg.getBytes());
+		out.flush();
     }
 
 	@Override
@@ -235,6 +265,71 @@ public class KVStore implements KVCommInterface, Runnable {
 		}
 	}
 
+	public boolean subscribeToKeyChanges(String key) {
+		if (keyExists(key)) {
+			subscribedKeys.add(key);
+			return true;
+		}
+		return false;
+	}
+
+	private boolean keyExists(String key) {
+		String msg = "KEY_EXIST_CHECK " + key;
+        try {
+            sendMsg(msg);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        logger.info("Checking if the key " + key + " exists");
+
+		logger.info("Sent KEY_EXIST_CHECK request: " + key);
+
+		// Wait for the server's response from the queue
+		try {
+			KVMessage response =  responseQueue.take();
+			if (response.getStatus() == KVMessage.StatusType.SERVER_NOT_RESPONSIBLE) {
+				logger.info("Server not responsible for key: " + key);
+				KVMessage metadataResponse = requestKeyRange();
+				nodes = StringToTreeMapConverter.convert(metadataResponse.getKey());
+				String hashKey = HashHelper.toMD5Hash(key);
+				Map.Entry<String, ServerNode> serverAtSuccessorNode = nodes.higherEntry(hashKey);
+				if (serverAtSuccessorNode == null) {
+					serverAtSuccessorNode = nodes.firstEntry();
+				}
+				closeIOStreams();
+				closeSocket();
+				address = serverAtSuccessorNode.getValue().getHost();
+				port = serverAtSuccessorNode.getValue().getPort();
+				constructSocket();
+				initializeIOStreams();
+				register();
+				sendMsg(msg);
+				response = responseQueue.take();
+			}
+			if (response.getStatus() == KVMessage.StatusType.KEY_EXISTS) {
+				return true;
+			} else if (response.getStatus() == KVMessage.StatusType.KEY_DOES_NOT_EXIST) {
+				return false;
+			} else if (response.getStatus() == KVMessage.StatusType.KEY_EXIST_CHECK_ERROR) {
+				logger.error("Received error message when checking that key exists: " + response.getKey());
+				return false;
+			} else {
+				logger.error("Parsing response for KEY_EXIST_CHECK failed.");
+				return false;
+			}
+		} catch (Exception e) {
+			logger.error("Interrupted while waiting for server response!", e);
+		}
+        return true;
+    }
+
+	public boolean unsubscribeFromKeyChanges(String key) {
+		if (subscribedKeys.contains(key)) {
+			subscribedKeys.remove(key);
+			return true;
+		}
+		return false;
+	}
 
 	public synchronized boolean isRunning() {
 		return running;

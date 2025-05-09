@@ -1,11 +1,13 @@
 package app_kvServer;
 
 import org.apache.log4j.Logger;
+import shared.ServerNodes.ServerNode;
 import shared.messages.KVMessage;
 import shared.messages.KVMessageImpl;
 
 import java.io.*;
 import java.net.Socket;
+import java.util.Objects;
 
 public class ClientConnection implements Runnable, Serializable {
     private static int KEYMAXBYTES = 20; // 20B
@@ -88,17 +90,21 @@ public class ClientConnection implements Runnable, Serializable {
                     if (valueStored != null) {
                         return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, key, valueStored);
                     } else {
-                        CoordinatorConnection coordinator1 = kvServer.getCoordinator1();
-                        CoordinatorConnection coordinator2 = kvServer.getCoordinator2();
-                        if(coordinator1 != null && !coordinator1.getCoordinator().isClosed()) {
-                            coordinator1.update();
+                        KVServer.Vnode vnode = kvServer.findResponsibleNode(key);
+                        ServerNode node = kvServer.getPreviousNode(vnode.getHashValue());
+                        for (int i = 0; i < 2; i++) {
+                            String nodeIP = node.getHost();
+                            int nodePort = node.getPort();
+                            if(!(Objects.equals(nodeIP, kvServer.getIp()) && nodePort == kvServer.getPort())) {
+                                ServerServerCommunication.ServerMessage response = kvServer.findServerWithIPandPort(nodeIP, nodePort).query(key);
+                                String responseValue = response.getValue();
+                                if(!responseValue.equals("null")) {
+                                    kvServer.putKV(key, responseValue);
+                                    return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, key, responseValue);
+                                }
+                            }
+                            node = kvServer.getPreviousNode(node.getHashRange()[1]);
                         }
-                        if(coordinator2 != null && !coordinator2.getCoordinator().isClosed()) {
-                            coordinator2.update();
-                        }
-                        valueStored = kvServer.getKV(key);
-                        if (valueStored != null)
-                            return new KVMessageImpl(KVMessage.StatusType.GET_SUCCESS, key, valueStored);
                         return new KVMessageImpl(KVMessage.StatusType.GET_ERROR, key);
                     }
                 } catch (Exception e) {
@@ -118,22 +124,58 @@ public class ClientConnection implements Runnable, Serializable {
                 if(!checkValueValid(value)) {
                     return new KVMessageImpl(KVMessage.StatusType.FAILED, "Value size exceed limit: 120 kBytes");
                 }
-                if (!(kvServer.isInRange(key)))
+                if (!(kvServer.isInWriteRange(key)))
                 {
                     return new KVMessageImpl(KVMessage.StatusType.SERVER_NOT_RESPONSIBLE);
                 }
                 boolean keyExists = kvServer.inStorage(key); // Check if the key already exists
+                if(!keyExists) {
+                    KVServer.Vnode vnode = kvServer.findResponsibleNode(key);
+                    ServerNode node = kvServer.getPreviousNode(vnode.getHashValue());
+                    for (int i = 0; i < 2; i++) {
+                        String nodeIP = node.getHost();
+                        int nodePort = node.getPort();
+                        if(!(Objects.equals(nodeIP, kvServer.getIp()) && nodePort == kvServer.getPort())) {
+                            ServerServerCommunication.ServerMessage response = null;
+                            try {
+                                response = kvServer.findServerWithIPandPort(nodeIP, nodePort).query(key);
+                            } catch (InterruptedException e) {
+                                throw new RuntimeException(e);
+                            }
+                            String responseValue = response.getValue();
+                            if(!responseValue.equals("null")) {
+                                try {
+                                    kvServer.putKV(key, responseValue);
+                                } catch (Exception e) {
+                                    throw new RuntimeException(e);
+                                }
+                                keyExists = true;
+                                break;
+                            }
+                        }
+                        node = kvServer.getPreviousNode(node.getHashRange()[1]);
+                    }
+                }
                 if (!value.equalsIgnoreCase("null")) {
                     // Handle PUT or UPDATE
                     try {
                         if(kvServer.putKV(key, value)){ // Insert or update the key-value pair
-                            for(ReplicaConnection replica: kvServer.getReplicas()) {
-                                if(replica != null && !replica.getReplica().isClosed()) {
-                                    replica.replication(key, value);
+                            KVServer.Vnode vnode = kvServer.findResponsibleNode(key);
+                            ServerNode node = kvServer.getNextNode(vnode.getHashValue());
+                            for (int i = 0; i < 2; i++) {
+                                String nodeIP = node.getHost();
+                                int nodePort = node.getPort();
+                                if(!(Objects.equals(nodeIP, kvServer.getIp()) && nodePort == kvServer.getPort())) {
+                                    kvServer.findServerWithIPandPort(nodeIP, nodePort).replicate(key, value);
                                 }
+                                node = kvServer.getNextNode(node.getHashRange()[1]);
                             }
                             if (keyExists) {
                                 // Key already existed, so this is an update
+                                // Notify other clients connected to this server of the update (for subscription purposes)
+                                kvServer.notifyOtherClientsOfKVChange(this, key, value);
+                                // Notify servers of the update so that they can inform their connected clients of the update
+                                kvServer.notifyServersOfKVChange(key, value);
                                 return new KVMessageImpl(KVMessage.StatusType.PUT_UPDATE, key, value);
                             } else {
                                 // Key did not exist, so this is a new insertion
@@ -150,12 +192,20 @@ public class ClientConnection implements Runnable, Serializable {
                 } else {
                     // Handle DELETE
                     try {
-                        if(kvServer.putKV(key, null)) {
-                            for(ReplicaConnection replica: kvServer.getReplicas()) {
-                                if(replica != null && !replica.getReplica().isClosed()) {
-                                    replica.replication(key, value);
+                        if(kvServer.putKV(key, "null")) {
+                            KVServer.Vnode vnode = kvServer.findResponsibleNode(key);
+                            ServerNode node = kvServer.getNextNode(vnode.getHashValue());
+                            for (int i = 0; i < 2; i++) {
+                                String nodeIP = node.getHost();
+                                int nodePort = node.getPort();
+                                if(!(Objects.equals(nodeIP, kvServer.getIp()) && nodePort == kvServer.getPort())) {
+                                    kvServer.findServerWithIPandPort(nodeIP, nodePort).replicate(key, "null");
                                 }
+                                node = kvServer.getNextNode(node.getHashRange()[1]);
                             }
+                            kvServer.notifyOtherClientsOfKVChange(this, key, null);
+                            // Notify servers of the update so that they can inform their connected clients of the update
+                            kvServer.notifyServersOfKVChange(key, null);
                             return new KVMessageImpl(KVMessage.StatusType.DELETE_SUCCESS, key);
                         }
                         else {
@@ -172,10 +222,62 @@ public class ClientConnection implements Runnable, Serializable {
             case KEYRANGE_READ:
                 String read_metadata_string = kvServer.getReadMetadataAsString();
                 return new KVMessageImpl(KVMessage.StatusType.KEYRANGE_SUCCESS, read_metadata_string);
+            case KEY_EXIST_CHECK:
+                try {
+//                    logger.info("Received a GET message: " + message.getStatus());
+                    if(!checkKeyValid(key)) {
+                        return new KVMessageImpl(KVMessage.StatusType.FAILED, "Key size exceed limit: 20 Bytes");
+                    }
+                    if (!(kvServer.isInReadRange(key)))
+                    {
+                        return new KVMessageImpl(KVMessage.StatusType.SERVER_NOT_RESPONSIBLE);
+                    }
+                    String valueStored = kvServer.getKV(key);
+                    if (valueStored != null) {
+                        return new KVMessageImpl(KVMessage.StatusType.KEY_EXISTS);
+                    } else {
+                        KVServer.Vnode vnode = kvServer.findResponsibleNode(key);
+                        ServerNode node = kvServer.getNextNode(vnode.getHashValue());
+                        for (int i = 0; i < 2; i++) {
+                            String nodeIP = node.getHost();
+                            int nodePort = node.getPort();
+                            if(!(Objects.equals(nodeIP, kvServer.getIp()) && nodePort == kvServer.getPort())) {
+                                ServerServerCommunication.ServerMessage response = kvServer.findServerWithIPandPort(nodeIP, nodePort).query(key);
+                                String responseValue = response.getValue();
+                                if(responseValue != null) {
+                                    kvServer.putKV(key, responseValue);
+                                }
+                            }
+                            node = kvServer.getNextNode(node.getHashRange()[0]);
+                        }
+                        return new KVMessageImpl(KVMessage.StatusType.KEY_DOES_NOT_EXIST);
+                    }
+                } catch (Exception e) {
+                    logger.error("Error while processing KEY_EXIST_CHECK request: ", e);
+                    return new KVMessageImpl(KVMessage.StatusType.KEY_EXIST_CHECK_ERROR, message.getKey());
+                }
             default:
                 logger.error("Received an unknown message status: " + message.getStatus());
                 return new KVMessageImpl(KVMessage.StatusType.FAILED, message.getKey(), "Unknown status");
         }
+    }
+
+    public void notifyClientOfKVChange(String key, String value) {
+        KVMessage notificationMessage;
+        if (value == null) {
+            notificationMessage = getKVChangeNotificationMessage(key, "null");
+        } else {
+            notificationMessage = getKVChangeNotificationMessage(key, value);
+        }
+        try {
+            outputStream.write(notificationMessage.toString().getBytes());
+        } catch (IOException e) {
+            logger.error("Error trying to notify client of KV change", e);
+        }
+    }
+
+    private KVMessage getKVChangeNotificationMessage(String key, String value) {
+        return new KVMessageImpl(KVMessage.StatusType.SUBSCRIBE_RESPONSE, key, value);
     }
 
     private void tearDownConnection() {

@@ -7,12 +7,14 @@ public class ECSMessage implements IECSMessage {
     private Status_ECS_Type messageType; // Type of the message (e.g., INIT, TRANSFER, SUCCESS)
     private String hashValue;             // INIT: hashValue assigned
     private String prevNodeHashValue;     // INIT: range responsible
+    private String rangeFrom;
     private String rangeTo;              // start of hashValue for TRANSFER commands, must send till the last element
     private String destinationServer;    // Destination server for TRANSFER commands
     private String details;              // Additional details for SUCCESS responses
     private String errorMessage;         // Error message for FAILURE responses
     private String hostName;            // CONNECT
     private String hostPort;            // CONNECT
+    private String VnodeNum;            // Connect
 
     public ECSMessage(Status_ECS_Type messageType) {
         this.messageType = messageType;
@@ -42,6 +44,10 @@ public class ECSMessage implements IECSMessage {
 
     public String getPrevNodeHashValue() {
         return prevNodeHashValue;
+    }
+
+    public String getRangeFrom() {
+        return rangeFrom;
     }
 
     public String getRangeTo() {
@@ -80,6 +86,10 @@ public class ECSMessage implements IECSMessage {
         this.prevNodeHashValue = prevNodeHashValue;
     }
 
+    public void setRangeFrom(String rangeFrom) {
+        this.rangeFrom = rangeFrom;
+    }
+
     public void setRangeTo(String rangeTo) {
         this.rangeTo = rangeTo;
     }
@@ -100,6 +110,14 @@ public class ECSMessage implements IECSMessage {
         this.hostName = hostName;
     }
 
+    public String getVnodeNum() {
+        return VnodeNum;
+    }
+
+    public void setVnodeNum(String VnodeNum) {
+        this.VnodeNum = VnodeNum;
+    }
+
     /**
      * Deserializes an ECSMessage from an InputStream.
      *
@@ -108,7 +126,7 @@ public class ECSMessage implements IECSMessage {
      * @throws IOException If an I/O error occurs or the stream ends unexpectedly.
      */
     public static ECSMessage fromInputStream(InputStream input) throws IOException {
-        byte[] bytes = new byte[1024];
+        byte[] bytes = new byte[40960];
         int len = input.read(bytes);
         if (len == -1) {
 //            throw new IOException("End of stream reached, no data read");
@@ -130,12 +148,14 @@ public class ECSMessage implements IECSMessage {
         switch (messageType) {
             case INIT:
 //            case UPDATE_METADATA:
-                msg.setHashValue(parts.length > 1 ? parts[1] : null);
-                msg.setPrevNodeHashValue(parts.length > 2 ? parts[2] : null);
+                msg.setHashValue(parts.length > 1 ? parts[1] : null); // rangeTo
+                msg.setPrevNodeHashValue(parts.length > 2 ? parts[2] : null); // rangeFrom
+                msg.setVnodeNum(parts.length > 3 ? parts[3] : null);
                 break;
             case TRANSFER:
-                msg.setRangeTo(parts.length > 1 ? parts[1] : null);
-                msg.setDestinationServer(parts.length > 2 ? parts[2] : null);
+                msg.setRangeFrom(parts.length > 1 ? parts[1] : null);
+                msg.setRangeTo(parts.length > 2 ? parts[2] : null);
+                msg.setDestinationServer(parts.length > 3 ? parts[3] : null);
                 break;
             case SUCCESS:
             case KEYRANGE_UPDATE:
@@ -148,6 +168,7 @@ public class ECSMessage implements IECSMessage {
             case CONNECT:
                 msg.setHostName(parts.length > 1 ? parts[1] : null);
                 msg.setHostPort(parts.length > 2 ? parts[2] : null);
+                msg.setVnodeNum(parts.length > 3 ? parts[3] : null);
                 break;
         }
         return msg;
@@ -165,13 +186,13 @@ public class ECSMessage implements IECSMessage {
         switch (messageType) {
             case INIT:
 //            case UPDATE_METADATA:
-                if (hashValue != null && prevNodeHashValue != null) {
-                    sb.append(" ").append(hashValue).append(" ").append(prevNodeHashValue);
+                if (hashValue != null && prevNodeHashValue != null && VnodeNum != null) {
+                    sb.append(" ").append(hashValue).append(" ").append(prevNodeHashValue).append(" ").append(VnodeNum);
                 }
                 break;
             case TRANSFER:
-                if (rangeTo != null && destinationServer != null) {
-                    sb.append(" ").append(rangeTo)
+                if (rangeFrom != null && rangeTo != null && destinationServer != null) {
+                    sb.append(" ").append(rangeFrom).append(" ").append(rangeTo)
                             .append(" ").append(destinationServer);
                 }
                 break;
@@ -188,8 +209,8 @@ public class ECSMessage implements IECSMessage {
                 }
                 break;
             case CONNECT:
-                if (hostName != null && hostPort != null) {
-                    sb.append(" ").append(hostName).append(" ").append(hostPort);
+                if (hostName != null && hostPort != null && VnodeNum != null) {
+                    sb.append(" ").append(hostName).append(" ").append(hostPort).append(" ").append(VnodeNum);
                 }
                 break;
             default:

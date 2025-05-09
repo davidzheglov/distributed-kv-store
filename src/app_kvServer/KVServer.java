@@ -15,11 +15,13 @@ import java.util.*;
 
 public class KVServer extends Thread implements IKVServer {
 	private static Logger logger = Logger.getRootLogger();
+	private String ip;
 	private int port;
 	private int cacheSize;
 	private String strategy;
 	private ServerSocket serverSocket;
 	private boolean running;
+	private boolean closing = false;
 	private static Path dbdir = Paths.get("src/app_kvServer");
 	private DatabaseDriver dbDriver;
 	private Cache cache;
@@ -31,35 +33,187 @@ public class KVServer extends Thread implements IKVServer {
 	private static int ECSPort = 8085;
 	private static int TRANSFER_PORT = 8081; //reserved for the transfer listening
 
-	private String HashValue = null;
-	private String prevNodeHashValue = null;
-	private String readRangeFrom = null;	// read range = [readRangeFrom, HashValue]
-	private String coordinator1_IP = null;
-	private int coordinator1_Port = -1;
-	private String coordinator2_IP = null;
-	private int coordinator2_Port = -1;
+	private int numVNode = 1;
+
+	public class Vnode {
+		private String hashValue = null; // rangeTo
+		private String prevNodeHashValue = null; // rangeFrom
+		private String readRangeFrom = null;
+
+		public Vnode() { // possible: Constructor
+
+		}
+
+		public Vnode(String hashValue, String prevNodeHashValue) {
+			this.hashValue = hashValue;
+			this.prevNodeHashValue = prevNodeHashValue;
+			this.readRangeFrom = prevNodeHashValue;
+		}
+
+		public String getHashValue() {
+			return hashValue;
+		}
+
+		public String getPrevNodeHashValue() {
+			return prevNodeHashValue;
+		}
+
+		public String getReadRangeFrom() {
+			return readRangeFrom;
+		}
+
+		public boolean isInWriteRange(String hashedKey) {
+			BigInteger hash = new BigInteger(hashedKey, 16);
+			BigInteger rangeFrom = new BigInteger(prevNodeHashValue, 16);
+			BigInteger rangeTo = new BigInteger(hashValue, 16);
+			// ordinary case: prevNode<key<curNode
+			if(hash.compareTo(rangeFrom) == 1 && hash.compareTo(rangeTo) == -1) {
+				return true;
+			}
+			//edge case: prevNode>curNode>key or key>prevNode>curNode
+			else if(rangeFrom.compareTo(rangeTo) == 1) {
+				if(hash.compareTo(rangeFrom) == 1 || hash.compareTo(rangeTo) == -1){
+					return true;
+				}
+			}
+			return false;
+		}
+
+		public boolean isInReadRange(String hashedKey) {
+			BigInteger hash = new BigInteger(hashedKey, 16);
+			BigInteger rangeFrom = new BigInteger(readRangeFrom, 16);
+			BigInteger rangeTo = new BigInteger(hashValue, 16);
+			// ordinary case: prevNode<key<curNode
+			if(hash.compareTo(rangeFrom) == 1 && hash.compareTo(rangeTo) == -1) {
+				return true;
+			}
+			//edge case: prevNode>curNode>key or key>prevNode>curNode
+			else if(rangeFrom.compareTo(rangeTo) == 1) {
+				if(hash.compareTo(rangeFrom) == 1 || hash.compareTo(rangeTo) == -1){
+					return true;
+				}
+			}
+			return false;
+		}
+
+		public void updateWriteMetadata(TreeMap<String, ServerNode> writeMetadata) {
+			if (closing) return;
+			ServerNode node = writeMetadata.get(hashValue);
+			if (node == null) {
+				logger.warn("Cannot find vnode in writeMetadata. Vnodes hashValue: "+hashValue+", writeMetadata: "+writeMetadata);
+				return;
+			}
+			prevNodeHashValue = node.getHashRange()[0];
+		}
+
+		public void updateReadMetadata(TreeMap<String, ServerNode> readMetadata) {
+			if (closing) return;
+			ServerNode node = readMetadata.get(hashValue);
+			if (node == null) {
+				logger.warn("Cannot find node in readMetadata. Vnode hashValue: "+hashValue+", readMetadata: "+readMetadata);
+				return;
+			}
+			readRangeFrom = node.getHashRange()[0];
+		}
+	}
+	TreeMap<String, Vnode> Vnodes = new TreeMap<>(); // <HashValue, Vnode>
+
+	public TreeMap<String, Vnode> getVnodes() {
+		return Vnodes;
+	}
+
+	public void initVnodes(String hashValue, String prevNodeHashValue) { //  possible: update the hashValue of existing Vnode, but it will update by broadcast metadata later
+		if(Vnodes.get(hashValue) == null) {
+			Vnode newNode = new Vnode(hashValue, prevNodeHashValue);
+			Vnodes.put(hashValue, newNode);
+			logger.info("vnode "+hashValue+" "+prevNodeHashValue+" is added");
+		}
+	}
+
+
+	public class ip_port {
+		private final String ip;
+		private final int port;
+
+		public ip_port(String ip, int port) {
+			this.ip = ip;
+			this.port = port;
+		}
+
+		// Important: Override equals and hashCode
+		@Override
+		public boolean equals(Object o) {
+			if (this == o) return true;
+			if (o == null || getClass() != o.getClass()) return false;
+			ip_port that = (ip_port) o;
+			return port == that.port && ip.equals(that.ip);
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash(ip, port);
+		}
+	}
+	HashMap<ip_port, ServerServerCommunication> servers = new HashMap<>();
+
+	private void connectToServers(String ip, int port) {
+		try {
+			ip_port ipPort = new ip_port(ip, port);
+			if(servers.get(ipPort) != null) {
+				return;
+			}
+			if(Objects.equals(ip, this.ip) && port == this.port) {
+				return;
+			}
+			Socket socket = new Socket(ip, port);
+			String connMsg = "REGISTER server "+this.ip + " " + this.port;
+			socket.getOutputStream().write(connMsg.getBytes());
+			socket.getOutputStream().flush();
+			socket.getInputStream().read(new byte[16]); // wait for REGISTER_SUCCESS
+			logger.info("KVServer send connection request to KVServer: "+connMsg);
+			ServerServerCommunication server = new ServerServerCommunication(this, socket);
+			servers.put(ipPort, server);
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
+	}
+	public void addToServers(Socket socket, String ip, int port) {
+		ip_port ipPort = new ip_port(ip, port);
+		if(servers.get(ipPort) != null) {
+			return;
+		}
+		if(Objects.equals(ip, this.ip) && port == this.port) {
+			return;
+		}
+		ServerServerCommunication server = new ServerServerCommunication(this, socket);
+		server.setIp(ip);
+		server.setPort(port);
+		servers.put(ipPort, server);
+	}
+
 
 	private ECSConnection ECS;
 	private boolean serverOpened = false;
 	private boolean serverWriteLock = false;
 	private ServerConnection serverConn; // it doesn't always exist =
 	// is available only when we have the dataTransfer. it is closed after transfer is completed.
-	private IncomingTransfer incomingTransfer;
+//	private IncomingTransfer incomingTransfer;
 	private ServerRegister serverReg;
-
-	private ReplicaConnection[] replicas = {null, null}; // 0: my replica1, 1: my replica2
-
-	private CoordinatorConnection coordinator1;		// act as someone's replica1
-	private CoordinatorConnection coordinator2;		// act as someone's replica2
 
 	private TreeMap<String, ServerNode> writeMetadata;
 	private TreeMap<String, ServerNode> readMetadata;
 
-    public KVServer(int port, int cacheSize, String strategy) {
-		this.port = port;
+    public KVServer(int port, int cacheSize, String strategy, int VnodeNum) {
+        try {
+            this.ip = InetAddress.getLocalHost().getHostAddress();
+        } catch (UnknownHostException e) {
+            throw new RuntimeException(e);
+        }
+        this.port = port;
 		this.cacheSize = cacheSize;
 		this.strategy = strategy;
 		this.cache = new Cache(cacheSize, strategy); // Initialize cache
+		this.numVNode = VnodeNum;
 		dbDriver = new DatabaseDriver(dbdir, Integer.toString(port));
         try {
             dbDriver.connect();
@@ -67,13 +221,14 @@ public class KVServer extends Thread implements IKVServer {
 			logger.error("Invalid directory: ", e);
             throw new RuntimeException(e);
         }
-        try {
-            ECS = new ECSConnection(this, ECSAddr, ECSPort, InetAddress.getLocalHost().getHostAddress(), port);
-        } catch (UnknownHostException e) {
-            throw new RuntimeException(e);
-        }
+        ECS = new ECSConnection(this, ECSAddr, ECSPort, ip, port, VnodeNum);
+		ECS.connect();
         clientConnections = new HashSet<>();
         this.start();
+	}
+
+	public String getIp() {
+		return ip;
 	}
 
 	@Override
@@ -104,17 +259,17 @@ public class KVServer extends Thread implements IKVServer {
 		return dbDriver;
 	}
 
-	public ReplicaConnection[] getReplicas() {
-		return replicas;
-	}
-
-	public CoordinatorConnection getCoordinator1() {
-		return coordinator1;
-	}
-
-	public CoordinatorConnection getCoordinator2() {
-		return coordinator2;
-	}
+//	public ReplicaConnection[] getReplicas() {
+//		return replicas;
+//	}
+//
+//	public CoordinatorConnection getCoordinator1() {
+//		return coordinator1;
+//	}
+//
+//	public CoordinatorConnection getCoordinator2() {
+//		return coordinator2;
+//	}
 
 	@Override
 	public boolean inStorage(String key) {
@@ -131,18 +286,11 @@ public class KVServer extends Thread implements IKVServer {
 		return cache.get(key) != null;
 	}
 
-	public boolean isInRange(String key) {
+	public boolean isInWriteRange(String key) {
 		String hashedKey = HashHelper.toMD5Hash(key);
-		BigInteger hash = new BigInteger(hashedKey, 16);
-		BigInteger rangeFrom = new BigInteger(prevNodeHashValue, 16);
-		BigInteger rangeTo = new BigInteger(HashValue, 16);
-		// ordinary case: prevNode<key<curNode
-		if(hash.compareTo(rangeFrom) == 1 && hash.compareTo(rangeTo) == -1) {
-			return true;
-		}
-		//edge case: prevNode>curNode>key or key>prevNode>curNode
-		else if(rangeFrom.compareTo(rangeTo) == 1) {
-			if(hash.compareTo(rangeFrom) == 1 || hash.compareTo(rangeTo) == -1){
+		for (Map.Entry<String, Vnode> entry : Vnodes.entrySet()) {
+			Vnode vnode = entry.getValue();
+			if (vnode.isInWriteRange(hashedKey)) {
 				return true;
 			}
 		}
@@ -151,21 +299,74 @@ public class KVServer extends Thread implements IKVServer {
 
 	public boolean isInReadRange(String key) {
 		String hashedKey = HashHelper.toMD5Hash(key);
-		BigInteger hash = new BigInteger(hashedKey, 16);
-		BigInteger rangeFrom = new BigInteger(readRangeFrom, 16);
-		BigInteger rangeTo = new BigInteger(HashValue, 16);
-		// ordinary case: prevNode<key<curNode
-		if(hash.compareTo(rangeFrom) == 1 && hash.compareTo(rangeTo) == -1) {
-			return true;
-		}
-		//edge case: prevNode>curNode>key or key>prevNode>curNode
-		else if(rangeFrom.compareTo(rangeTo) == 1) {
-			if(hash.compareTo(rangeFrom) == 1 || hash.compareTo(rangeTo) == -1){
+		for (Map.Entry<String, Vnode> entry : Vnodes.entrySet()) {
+			Vnode vnode = entry.getValue();
+			if (vnode.isInReadRange(hashedKey)) {
 				return true;
 			}
 		}
 		return false;
 	}
+
+	Vnode findResponsibleNode(String hashedKey) {
+		Map.Entry<String, Vnode> entry = Vnodes.ceilingEntry(hashedKey);
+		Vnode vnode = (entry != null)? entry.getValue() : null;
+        if(vnode == null) {
+            vnode = Vnodes.firstEntry().getValue();
+        }
+		return vnode;
+	}
+
+	Vnode getNextVnode(Vnode vnode) {
+		Map.Entry<String, Vnode> nextEntry = Vnodes.lowerEntry(vnode.getHashValue());
+		Vnode nextNode = (nextEntry != null)? nextEntry.getValue() : null;
+		if(nextNode == null) {
+			nextNode = Vnodes.lastEntry().getValue();
+		}
+		return nextNode;
+	}
+
+	Vnode getPreviousVnode(Vnode vnode) {
+		Map.Entry<String, Vnode> nextEntry = Vnodes.lowerEntry(vnode.getHashValue());
+		Vnode nextNode = (nextEntry != null)? nextEntry.getValue() : null;
+		if(nextNode == null) {
+			nextNode = Vnodes.lastEntry().getValue();
+		}
+		return nextNode;
+	}
+
+	ServerNode getNextNode(String hashValue) {
+		Map.Entry<String, ServerNode> nextEntry = writeMetadata.higherEntry(hashValue);
+		ServerNode nextNode = (nextEntry != null)? nextEntry.getValue() : null;
+		if(nextNode == null) {
+			nextNode = writeMetadata.firstEntry().getValue();
+		}
+		return nextNode;
+	}
+
+	ServerNode getPreviousNode(String hashValue) {
+		Map.Entry<String, ServerNode> nextEntry = writeMetadata.lowerEntry(hashValue);
+		ServerNode nextNode = (nextEntry != null)? nextEntry.getValue() : null;
+		if(nextNode == null) {
+			nextNode = writeMetadata.lastEntry().getValue();
+		}
+		return nextNode;
+	}
+
+	ServerServerCommunication findServerWithIPandPort(String ip, int port) {
+		ip_port ipPort = new ip_port(ip, port);
+		if(!servers.containsKey(ipPort)) {
+			connectToServers(ip, port);
+		}
+		return servers.get(new ip_port(ip, port));
+	}
+
+//	private ServerServerCommunication findResponsibleServer(String key) {
+//		Vnode vnode = findResponsibleNode(key);
+//		String ip = vnode.getIp();
+//		int port = vnode.getPort();
+//		return findServerWithIPandPort(ip, port);
+//	}
 
 	@Override
 	public String getKV(String key) throws Exception {
@@ -183,6 +384,7 @@ public class KVServer extends Thread implements IKVServer {
 			logger.info("Retrieved key '" + key + "' from storage.");
 			return value;
 		}
+
 		logger.info("Key '" + key + "' not found.");
 		return null;
 	}
@@ -254,21 +456,21 @@ public class KVServer extends Thread implements IKVServer {
 		}
 	}
 
-	public String getPrevNodeHashValue() {
-		return prevNodeHashValue;
-	}
-
-	public void setPrevNodeHashValue(String prevNodeHashValue) {
-		this.prevNodeHashValue = prevNodeHashValue;
-	}
-
-	public String getHashValue() {
-		return HashValue;
-	}
-
-	public void setHashValue(String hashValue) {
-		HashValue = hashValue;
-	}
+//	public String getPrevNodeHashValue() {
+//		return prevNodeHashValue;
+//	}
+//
+//	public void setPrevNodeHashValue(String prevNodeHashValue) {
+//		this.prevNodeHashValue = prevNodeHashValue;
+//	}
+//
+//	public String getHashValue() {
+//		return HashValue;
+//	}
+//
+//	public void setHashValue(String hashValue) {
+//		HashValue = hashValue;
+//	}
 
 	public void transfer(String rangeFrom, String rangeTo, String dest) {
 //		ECS.transferComplete();
@@ -315,6 +517,7 @@ public class KVServer extends Thread implements IKVServer {
 			String value = tokens[2];
 			if (key != null && value != null) {
 				try {
+					notifyClientsOfKVChange(key, value);
 					this.putKV(key, value);
 				} catch (Exception e) {
 					logger.error("receivedData error ",e);
@@ -325,6 +528,26 @@ public class KVServer extends Thread implements IKVServer {
 //		incomingTransfer.setRunning(false);
 //		logger.info("Receiver: Transfer complete");
 //		ECS.transferComplete();
+	}
+
+	public void notifyClientsOfKVChange(String key, String value) {
+		for (ClientConnection clientConnection : clientConnections) {
+			clientConnection.notifyClientOfKVChange(key, value);
+		}
+	}
+
+	public void notifyOtherClientsOfKVChange(ClientConnection originatingClient, String key, String value) {
+		for (ClientConnection clientConnection : clientConnections) {
+			if (clientConnection != originatingClient) {
+				clientConnection.notifyClientOfKVChange(key, value);
+			}
+		}
+	}
+
+	public void notifyServersOfKVChange(String key, String value) {
+		servers.forEach((ipPort, serverConn)->{
+			serverConn.notifyOfKVChange(key, value);
+		});
 	}
 
 	public ECSConnection getECS() {
@@ -362,107 +585,21 @@ public class KVServer extends Thread implements IKVServer {
 		return stb.toString();
 	}
 
-	public void updateMetadataAndCoordinatorKnowledge(TreeMap<String, ServerNode> newMetadata) {
+	public void updateWriteMetadata(TreeMap<String, ServerNode> newMetadata) {
 		this.writeMetadata = newMetadata;
-
-		if (writeMetadata.size() == 1) {
-//			coordinator1_IP = null;
-//			coordinator1_Port = -1;
-//			coordinator2_IP = null;
-//			coordinator2_Port = -1;
-//			logger.info("Only one server in the system, no replication.");
-			updateCoordinator1(null, -1);
-			updateCoordinator2(null, -1);
-			return;
-		}
-
-		Map.Entry<String, ServerNode> coordinator1 = writeMetadata.lowerEntry(HashValue);
-		if (coordinator1 == null) {
-			coordinator1 = writeMetadata.lastEntry();
-		}
-//		logger.debug("checking update for coordinator1...");
-		updateCoordinator1(coordinator1.getValue().getHost(), coordinator1.getValue().getPort());
-
-		if (writeMetadata.size() == 2) {
-//			coordinator2_IP = null;
-//			coordinator2_Port = -1;
-			logger.info("Only two servers in the system, just one replica.");
-			updateCoordinator2(null, -1);
-			return;
-		}
-
-		Map.Entry<String, ServerNode> coordinator2 = writeMetadata.lowerEntry(coordinator1.getKey());
-		if (coordinator2 == null) {
-			coordinator2 = writeMetadata.lastEntry();
-		}
-//		logger.debug("checking update for coordinator2...");
-		updateCoordinator2(coordinator2.getValue().getHost(), coordinator2.getValue().getPort());
-
+		Vnodes.forEach((HashValue, vnode) -> vnode.updateWriteMetadata(newMetadata));
 		logger.info("WriteMetadata updated");
-
-//		readRangeFrom = writeMetadata.lowerKey(coordinator2.getKey());
-	}
-
-	public void updateCoordinator1(String coordinator1_IP, int coordinator1_Port) {
-//		System.out.println(port+": Compare Previous coordinator1: " + this.coordinator1_Port +" with new coordinator "+ coordinator1_Port); //DEBUG
-		if((!Objects.equals(this.coordinator1_IP, coordinator1_IP)) || (this.coordinator1_Port != coordinator1_Port)) {
-//			logger.debug("Compare Previous coordinator1: " + this.coordinator1_IP +" with new coordinator "+ coordinator1_IP);
-			this.coordinator1_IP = coordinator1_IP;
-			this.coordinator1_Port = coordinator1_Port;
-			if(coordinator1 != null && !coordinator1.getCoordinator().isClosed()) {
-//				System.out.println(port+": close coordinator1"); //DEBUG
-				coordinator1.closeConnection();
-			}
-			if(coordinator1_IP != null && coordinator1_Port != -1) {
-//				if(!Objects.equals(coordinator2_IP, coordinator1_IP) || coordinator2_Port != coordinator1_Port) {
-//					System.out.println(port+": Set Coordinator1 as "+coordinator1_Port); //DEBUG
-					logger.info("Set Coordinator1 as "+coordinator1_IP+" "+coordinator1_Port);
-					coordinator1 = new CoordinatorConnection(this, coordinator1_IP, coordinator1_Port);
-//					logger.debug("Connected to Coordinator1");
-					coordinator1.register("replica1");
-//					logger.debug("Register accomplished");
-					coordinator1.start();
-					try {
-						coordinator1.update();
-					} catch (IOException e) {
-						logger.error("failed to update", e);
-					}
-//				}
-            }
-		}
-	}
-
-	public void updateCoordinator2(String coordinator2_IP, int coordinator2_Port) {
-//		logger.debug("Compare Previous coordinator2: " + this.coordinator2_Port +" with new coordinator "+ coordinator2_Port);
-		if((!Objects.equals(this.coordinator2_IP, coordinator2_IP)) || (this.coordinator2_Port != coordinator2_Port)) {
-			this.coordinator2_IP = coordinator2_IP;
-			this.coordinator2_Port = coordinator2_Port;
-			if(coordinator2 != null && !coordinator2.getCoordinator().isClosed()) {
-				coordinator2.closeConnection();
-			}
-			if(coordinator2_IP != null & coordinator2_Port != -1) {
-//				if(!Objects.equals(coordinator2_IP, coordinator1_IP) || coordinator2_Port != coordinator1_Port) {
-					logger.info("Set Coordinator2 as " + coordinator2_IP + " " + coordinator2_Port);
-					coordinator2 = new CoordinatorConnection(this, coordinator2_IP, coordinator2_Port);
-					logger.debug("Connected to Coordinator2");
-					coordinator2.register("replica2");
-					logger.debug("Register accomplished");
-					coordinator2.start();
-					try {
-						coordinator2.update();
-					} catch (IOException e) {
-						logger.error("failed to update", e);
-					}
-//				}
-            }
-		}
 	}
 
 	public void updateReadMetadata(TreeMap<String, ServerNode> readMetadata) {
 		this.readMetadata = readMetadata;
-		ServerNode node = readMetadata.get(HashValue);
-		readRangeFrom = node.getHashRange()[0];
+//		ServerNode node = readMetadata.get(HashValue);
+//		readRangeFrom = node.getHashRange()[0];
+		Vnodes.forEach((HashValue, vnode) -> vnode.updateReadMetadata(readMetadata));
 		logger.info("ReadMetadata updated");
+		if (Vnodes.size() == numVNode) {
+			contactServers();
+		}
 	}
 
 	public void closeServer() {
@@ -491,6 +628,15 @@ public class KVServer extends Thread implements IKVServer {
 		serverWriteLock = false;
 	}
 
+	private ServerNode findCoordinatorNode(String hashedKey) {
+		Map.Entry<String, ServerNode> entry = writeMetadata.floorEntry(hashedKey);
+		ServerNode node = (entry != null)? entry.getValue() : null;
+		if(node == null) {
+			node = writeMetadata.lastEntry().getValue();
+		}
+		return node;
+	}
+
 	@Override
 	public void run() {
 		try {
@@ -499,6 +645,7 @@ public class KVServer extends Thread implements IKVServer {
 			logger.info("Server started on port " + port);
 			this.serverReg = new ServerRegister(this.getHostname() + ":" + this.getPort());
 			new Thread(serverReg).start();
+
 			running = true;
 
 			while (running) {
@@ -508,8 +655,7 @@ public class KVServer extends Thread implements IKVServer {
                     logger.info("New connection from " + clientSocket.getInetAddress());
                     InputStream is = clientSocket.getInputStream();
                     OutputStream os = clientSocket.getOutputStream();
-                    // read msg
-                    clientSocket.setSoTimeout(50);
+//                    clientSocket.setSoTimeout(50);
 					byte[] bytes = new byte[1024];
 					int len = is.read(bytes);
 					if(len == -1) {
@@ -520,28 +666,31 @@ public class KVServer extends Thread implements IKVServer {
                     if (msgs[0].equals("REGISTER")) {
                         if (msgs[1].equals("client")) {
                             // Handle client connection in a new thread
-							clientSocket.setSoTimeout(0);
+//							clientSocket.setSoTimeout(0);
                             ClientConnection clientConnection = new ClientConnection(clientSocket, this);
                             new Thread(clientConnection).start();
                             clientConnections.add(clientConnection);
                         } else if (msgs[1].equals("transfer")) {
-							clientSocket.setSoTimeout(0);
-                            new IncomingTransfer(this, clientSocket);
-                        } else if (msgs[1].equals("replica1")) {
-							clientSocket.setSoTimeout(0);
-                            replicas[0] = new ReplicaConnection(this, clientSocket, prevNodeHashValue, HashValue);
-                        } else if (msgs[1].equals("replica2")) {
-							clientSocket.setSoTimeout(0);
-                            replicas[1] = new ReplicaConnection(this, clientSocket, prevNodeHashValue, HashValue);
+//							clientSocket.setSoTimeout(0);
+							new IncomingTransfer(this, clientSocket);
+//                        } else if (msgs[1].equals("replica1")) {
+//							clientSocket.setSoTimeout(0);
+//                            replicas[0] = new ReplicaConnection(this, clientSocket, prevNodeHashValue, HashValue);
+//                        } else if (msgs[1].equals("replica2")) {
+//							clientSocket.setSoTimeout(0);
+//                            replicas[1] = new ReplicaConnection(this, clientSocket, prevNodeHashValue, HashValue);
+						} else if (msgs[1].equals("server")) {
+							addToServers(clientSocket, msgs[2], Integer.parseInt(msgs[3]));
                         }
                         os.write("REGISTER_SUCCESS".getBytes());
+						os.flush();
 						logger.info("send REGISTER_SUCCESS acknowledgement to "+clientSocket.getInetAddress());
                     }
-                } catch (SocketTimeoutException ex) {
-					clientSocket.setSoTimeout(0);
-                    ClientConnection clientConnection = new ClientConnection(clientSocket, this);
-                    new Thread(clientConnection).start();
-                    clientConnections.add(clientConnection);
+//                } catch (SocketTimeoutException ex) {
+//					clientSocket.setSoTimeout(0);
+//                    ClientConnection clientConnection = new ClientConnection(clientSocket, this);
+//                    new Thread(clientConnection).start();
+//                    clientConnections.add(clientConnection);
                 } catch (IOException e) {
                     if (!serverSocket.isClosed()) logger.error("Error accepting client connection: ", e);
                 }
@@ -551,11 +700,34 @@ public class KVServer extends Thread implements IKVServer {
 		}
 	}
 
+	public void contactServers() {
+		Vnodes.forEach((hashValue, vnode) -> {
+			ServerNode nextNode = getNextNode(vnode.getHashValue());
+			if (nextNode != null) {
+				connectToServers(nextNode.getHost(), nextNode.getPort());
+				ServerNode nextNextNode = getNextNode(nextNode.getHashRange()[1]);
+				if (nextNextNode != null) {
+					connectToServers(nextNextNode.getHost(), nextNextNode.getPort());
+				}
+			}
+			ServerNode prevNode = getPreviousNode(vnode.getHashValue());
+			if(prevNode != null) {
+				connectToServers(prevNode.getHost(), prevNode.getPort());
+				ServerNode prevPrevNode = getPreviousNode(prevNode.getHashRange()[1]);
+				if(prevPrevNode != null) {
+					connectToServers(prevPrevNode.getHost(), prevNode.getPort());
+				}
+			}
+		});
+	}
+
 
 	@Override
 	public void kill() {
 //		ECS.closeNotify();
 //		logger.info("KVServer: going to close down");
+		closing = true;
+		closeServer();
 		running = false;
 		dbDriver.disconnect();
         try {
@@ -570,11 +742,13 @@ public class KVServer extends Thread implements IKVServer {
 
 	@Override
 	public void close() {
+		closing = true;
+		closeServer();
 		if(ECS != null) {
 			ECS.closeNotify();
 		}
-		logger.info("KVServer: going to close down");
 		running = false;
+		logger.info("KVServer: going to close down");
 		dbDriver.disconnect();
 		try {
 			for(ClientConnection connection: clientConnections) {
@@ -584,12 +758,6 @@ public class KVServer extends Thread implements IKVServer {
 			if(ECS != null) {
 				ECS.close();
 				logger.info("Server to ECS connection closed");
-			}
-			if(coordinator1 != null && !coordinator1.getCoordinator().isClosed()) {
-				coordinator1.closeConnection();
-			}
-			if(coordinator2 != null && !coordinator2.getCoordinator().isClosed()) {
-				coordinator2.closeConnection();
 			}
             try {
                 serverReg.close();
@@ -627,6 +795,7 @@ public class KVServer extends Thread implements IKVServer {
 		int port = 50000;
 		String logdir = "logs/server.log";
 		Level loglevel = Level.ALL;
+		int numVNode = 1;
 		for (int i = 0; i < args.length; i++) {
 			if(args[i].equals("-p")){
 				i++;
@@ -668,6 +837,10 @@ public class KVServer extends Thread implements IKVServer {
 			else if(args[i].equals("-h")) {
 				printHelp();
 			}
+			else if (args[i].equals("-v")) {
+				i++;
+				numVNode = Integer.parseInt(args[i]);
+			}
 		}
 		try {
 			// Initialize Log4j
@@ -679,7 +852,7 @@ public class KVServer extends Thread implements IKVServer {
 			System.exit(1);
 		}
 		// Start the server
-		KVServer server = new KVServer(port, 10, "FIFO");
+		KVServer server = new KVServer(port, 10, "FIFO", numVNode);
 		Runtime.getRuntime().addShutdownHook(new Thread() {
 			@Override
 			public void run() {

@@ -5,9 +5,7 @@ import org.apache.log4j.Logger;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.List;
 
 public class ServerConnection {
     private OutputStream out;
@@ -114,7 +112,7 @@ public class ServerConnection {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        byte[] ack = new byte[1024];
+        byte[] ack = new byte[16];
         try {
             in.read(ack); // block here until receiving the REGISTER_SUCCESS
         } catch (IOException e) {

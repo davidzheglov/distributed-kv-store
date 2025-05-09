@@ -8,7 +8,6 @@ import java.util.concurrent.TimeUnit;
 
 import static org.apache.zookeeper.ZooDefs.Ids.OPEN_ACL_UNSAFE;
 
-// TODO: ZooKeeper reused some ports?
 public class ServerRegister implements Watcher, Runnable {
     private static final Logger logger = Logger.getLogger(ServerRegister.class);
     private static final String SERVERS_PATH = "/servers";

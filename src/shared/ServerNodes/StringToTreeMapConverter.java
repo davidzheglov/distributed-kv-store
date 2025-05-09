@@ -3,10 +3,8 @@ package shared.ServerNodes;
 import java.util.TreeMap;
 
 public class StringToTreeMapConverter {
-    static TreeMap<String, ServerNode> nodes;
-
     public static TreeMap<String, ServerNode> convert(String string) {
-        nodes = new TreeMap<>();
+        TreeMap<String, ServerNode> nodes = new TreeMap<>();
         String[] nodeStrings = string.split(";");
         for (String nodeString : nodeStrings) {
             if (nodeString.isEmpty()) {

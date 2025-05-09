@@ -42,7 +42,7 @@ public class DatabaseDriver implements IDatabaseDriver {
 
         try {
             conn = DriverManager.getConnection(url);
-//            System.out.println("Connection to SQLite has been established.");
+            System.out.println("Connection to SQLite has been established.");
         } catch (SQLException e) {
             System.out.println(e.getMessage());
             return false;
@@ -125,9 +125,9 @@ public class DatabaseDriver implements IDatabaseDriver {
                 results.add(sb.toString());
             }
         }
-     catch (SQLException e) {
-        throw new RuntimeException(e);
-    }
+        catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
         return results;
     }
 

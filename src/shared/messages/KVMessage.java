@@ -25,7 +25,13 @@ public interface KVMessage {
 		KEYRANGE_READ,
 		FAILED,
 		REGISTER, // for identify the incoming connection: client/transfer/replica1/replica
-		REGISTER_SUCCESS // ACK
+		REGISTER_SUCCESS, // ACK
+		KEY_EXIST_CHECK, // Client asks server if a key that it wants to subscribe to exists
+		KEY_EXISTS, // Server response to client if the key does exist
+		KEY_DOES_NOT_EXIST, // Server response to client that the key does not exist
+		KEY_EXIST_CHECK_ERROR, // Server response to client that there was an error when checking whether the key exists
+		KEY_VALUE_UPDATE_NOTIFICATION, // Server communicates to server that there has been an update of a key-value pair
+		SUBSCRIBE_RESPONSE // To notify client of KV update/change
 	}
 
 	/**

@@ -215,7 +215,7 @@ public class M3PerformanceTest {
     private static KVServer[] openServers(int n, int cacheSize, String strategy) throws InterruptedException {
         KVServer[] kvServers = new KVServer[n];
         for (int i = 0; i < n; i++) {
-            kvServers[i] = new KVServer(SERVER_PORT + i, cacheSize, strategy);
+            kvServers[i] = new KVServer(SERVER_PORT + i, cacheSize, strategy, 1);
             Thread.sleep(1000);
         }
         return kvServers;

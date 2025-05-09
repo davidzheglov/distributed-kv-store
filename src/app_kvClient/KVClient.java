@@ -134,6 +134,18 @@ public class KVClient implements IKVClient {
             } catch (IOException e) {
                 logger.error("Failed to request key range", e);
             }
+        } else if (tokens[0].equals("subscribe")) {
+            if (kvStore.subscribeToKeyChanges(tokens[1])) {
+                System.out.println(PROMPT + "Subscribed to key " + tokens[1]);
+            } else {
+                System.out.println(PROMPT + "Cannot subscribe to key that doesn't exist.");
+            }
+        } else if (tokens[0].equals("unsubscribe")) {
+            if (kvStore.unsubscribeFromKeyChanges(tokens[1])) {
+                System.out.println(PROMPT + "Unsubscribed from key " + tokens[1]);
+            } else {
+                System.out.println(PROMPT + "Not subscribed to key " + tokens[1]);
+            }
         } else {
             printError("Unknown command");
             printHelp();
@@ -144,6 +156,15 @@ public class KVClient implements IKVClient {
         if (kvStore != null) {
             kvStore.disconnect();
             kvStore = null;
+        }
+    }
+
+    public void notifySubscribedKeyChange(KVMessage response) {
+        if (response.getValue().equals("null")) {
+            // The key-value pair has been deleted
+            System.out.print("Key-value pair for the following subscribed key has been deleted:\n" + PROMPT + response.getKey() + "\n" + PROMPT);
+        } else {
+            System.out.print("Value for subscribed key has changed:\n" + PROMPT + "Key: " + response.getKey() + "\n" + PROMPT + "New value: " + response.getValue() + "\n"+ PROMPT);
         }
     }
 

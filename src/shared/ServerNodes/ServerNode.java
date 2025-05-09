@@ -1,7 +1,7 @@
 package shared.ServerNodes;
 
 public class ServerNode {
-    private String[] hashRange;
+    private String[] hashRange; // 0: rangeFrom (prev/prevprevHashValue), 1: rangeTo: hashValue
     private String host;
     private int port;
 
