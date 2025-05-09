@@ -422,6 +422,12 @@ public class ECSClient extends Thread implements IECSClient {
         }
 
         ECSClient ECS = new ECSClient(port);
+        Runtime.getRuntime().addShutdownHook(new Thread() {
+            @Override
+            public void run() {
+                ECS.close();
+            }
+        });
 
         // possible to add some available command but not necessary
 //        String cmd = "";

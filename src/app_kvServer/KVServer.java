@@ -173,6 +173,7 @@ public class KVServer extends Thread implements IKVServer {
 			logger.info("KVServer send connection request to KVServer: "+connMsg);
 			ServerServerCommunication server = new ServerServerCommunication(this, socket);
 			servers.put(ipPort, server);
+			addToServers(socket, ip, port);
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
@@ -751,6 +752,10 @@ public class KVServer extends Thread implements IKVServer {
 		logger.info("KVServer: going to close down");
 		dbDriver.disconnect();
 		try {
+			if (serverSocket != null) {
+				serverSocket.close();
+				logger.info("Server socket closed.");
+			}
 			for(ClientConnection connection: clientConnections) {
 				connection.setRunning(false);
 			}
@@ -759,15 +764,16 @@ public class KVServer extends Thread implements IKVServer {
 				ECS.close();
 				logger.info("Server to ECS connection closed");
 			}
+			if(servers != null) {
+				servers.forEach((ipPort, server)->{
+					server.close();
+				});
+			}
             try {
                 serverReg.close();
             } catch (InterruptedException | RuntimeException e) {
                 logger.error(e);
             }
-			if (serverSocket != null) {
-				serverSocket.close();
-				logger.info("Server socket closed.");
-			}
 		} catch (IOException e) {
 			logger.error("Error closing server socket: ", e);
 		}

@@ -66,17 +66,10 @@ public class ServerServerCommunication extends Thread{
                 }
                 logger.info("ServerServerCommunication receives "+serverMessage);
                 responseQueue.put(serverMessage);
-            } catch (Exception e) {
-                e.printStackTrace(); // logger message
-                if (socket.isClosed()) {
-                    break;
-                }
-                continue;
-            }
-            try {
                 handleMsg(serverMessage);
             } catch (Exception e) {
                 e.printStackTrace(); // logger message
+                close();
             }
         }
     }
@@ -161,6 +154,21 @@ public class ServerServerCommunication extends Thread{
 
     public void close() {
         running = false;
+        try {
+            if (is != null) {
+                is.close();
+            }
+            if (os != null) {
+                os.close();
+            }
+            if (socket != null) {
+                socket.close();
+            }
+            logger.info("server to server connection closed");
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+
     }
 
     public static class ServerMessage {
