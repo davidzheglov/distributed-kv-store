@@ -5,6 +5,7 @@ import org.apache.zookeeper.*;
 
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
@@ -19,6 +20,8 @@ public class ServerWatcher implements Runnable, Watcher {
     private ZooKeeper zk;
     private final ECSClient ecsClient;
     private final CountDownLatch connectedSignal = new CountDownLatch(1);
+    private List<String> previousChildren = new ArrayList<>(); // Track previous state
+
 
     public ServerWatcher(ECSClient ecsClient) {
         this.ecsClient = ecsClient;
@@ -53,8 +56,55 @@ public class ServerWatcher implements Runnable, Watcher {
     }
 
     private void watchServerNodes() throws KeeperException, InterruptedException {
-        List<String> children = zk.getChildren(BASE_PATH, this);
-        LOG.info("Currently active servers: " + children);
+        List<String> currentChildren = zk.getChildren(BASE_PATH, this);
+
+        // If we have a previous state, compare to detect changes
+        if (!previousChildren.isEmpty()) {
+            // Detect NEWLY ADDED nodes (in current, not in previous)
+            List<String> addedNodes = new ArrayList<>(currentChildren);
+            addedNodes.removeAll(previousChildren);
+
+            // Detect DELETED nodes (in previous, not in current)
+            List<String> deletedNodes = new ArrayList<>(previousChildren);
+            deletedNodes.removeAll(currentChildren);
+
+            // Handle new nodes (creation)
+            for (String newNode : addedNodes) {
+                LOG.info("New server registered: " + newNode);
+                // Optional: Trigger any logic for new nodes
+            }
+
+            // Handle deleted nodes
+            for (String deletedNode : deletedNodes) {
+                handleDeletedNode(deletedNode);
+            }
+        }
+
+
+
+        // Update previous state for next comparison
+        previousChildren = currentChildren;
+        LOG.info("Currently active servers: " + currentChildren);
+    }
+    private void handleDeletedNode(String serverName) {
+        if (serverName.endsWith("_shutdown")) {
+            LOG.debug("Ignoring tombstone deletion: " + serverName);
+            return;
+        }
+        String tombstone = BASE_PATH + "/" + serverName + "_shutdown";
+        try {
+            if (zk.exists(tombstone, false) != null) {
+                // Graceful shutdown (tombstone exists)
+                zk.delete(tombstone, -1);
+                LOG.info("Graceful shutdown detected for: " + serverName);
+            } else {
+                // Unexpected crash (no tombstone)
+                ecsClient.nodeCrashed(serverName);
+                LOG.warn("Crash detected for: " + serverName);
+            }
+        } catch (Exception e) {
+            LOG.error("Error handling deleted node: " + serverName, e);
+        }
     }
 
     @Override
@@ -64,6 +114,11 @@ public class ServerWatcher implements Runnable, Watcher {
         switch (event.getState()) {
             case SyncConnected:
                 connectedSignal.countDown();
+//                try {
+//                    cleanupExistingTombstones();
+//                } catch (Exception e) {
+//                    LOG.error("Failed to cleanup existing tombstones", e);
+//                }
                 break;
             case Disconnected:
                 LOG.warn("Disconnected from ZooKeeper");
@@ -79,36 +134,12 @@ public class ServerWatcher implements Runnable, Watcher {
                 break;
         }
 
+        // Handle children changes
         if (event.getType() == Event.EventType.NodeChildrenChanged) {
             try {
-                watchServerNodes(); // Reset the watch
+                watchServerNodes(); // This now detects additions/deletions
             } catch (KeeperException | InterruptedException e) {
                 LOG.error("Failed to reset watch", e);
-                Thread.currentThread().interrupt();
-            }
-        } else if (event.getType() == Event.EventType.NodeDeleted) {
-            String deletedNode = event.getPath();
-            String serverName = deletedNode.substring(deletedNode.lastIndexOf('/') + 1);
-
-            // Check for tombstone
-            String tombstone = BASE_PATH + "/" + serverName + "_shutdown";
-            try {
-                if (zk.exists(tombstone, false) != null) {
-                    // Graceful shutdown - clean up tombstone
-                    zk.delete(tombstone, -1);
-                    watchServerNodes();
-                    return;
-                }
-            } catch (Exception e) {
-                LOG.error("Failed to delete server", e);
-
-            }
-            // If no tombstone -> real crash
-            ecsClient.nodeCrashed(serverName);
-            try {
-                watchServerNodes();
-            } catch (KeeperException | InterruptedException e) {
-                LOG.error("cannot reset watch", e);
                 Thread.currentThread().interrupt();
             }
         }
