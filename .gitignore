@@ -1,0 +1,26 @@
+# Build output
+bin/
+*.jar
+*.class
+
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+
+# Database files
+*.db
+
+# Manifest files
+*.MF
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Maven
+target/
